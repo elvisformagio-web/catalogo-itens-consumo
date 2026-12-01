@@ -1319,6 +1319,7 @@ function agruparEnds(E){
 }
 const endsDe=i=>endMap.get(i.estoque+"|"+String(i.codigo).trim())||[];
 // item que zerou na última importação e ainda precisa ser separado (continua visível nos endereçamentos até a próxima importação ou até "Separação concluída")
+const mesmoDiaImp=(a,b)=>{const x=new Date(a),y=new Date(b);return !isNaN(x)&&!isNaN(y)&&x.toLocaleDateString("pt-BR")===y.toLocaleDateString("pt-BR")};
 const zerou=i=>i.zer===true&&!(Number(i.quantidade)>0)&&i.ativo!==false;
 function renderEnd(){
   const imp=imps[est],base=items.filter(i=>i.estoque===est&&(admin||i.ativo!==false)&&(Number(i.quantidade)>0||zerou(i)));
@@ -2274,7 +2275,9 @@ async function importCsv(files){
           const antiga=Number(cur.quantidade)||0;
           const nomeMudou=n.nome && n.nome!==cur.nome;
           const qtdMudou=antiga!==q;
-          const z=antiga>0&&q===0;
+          // continua "a separar" se já estava zerado e esta importação é no MESMO dia da anterior; some numa importação de outro dia
+          const mantem=cur.zer===true&&antiga===0&&q===0&&mesmoDiaImp(cur.imp,stamp);
+          const z=(antiga>0&&q===0)||mantem;
           const rp=antiga===0&&q>0;
 
           if(nomeMudou||qtdMudou){alteradosTotal++;alteradosEstoque++;}
@@ -2296,7 +2299,7 @@ async function importCsv(files){
             zer:z,
             rep:rp,
             ant_nome:nomeMudou?cur.nome:"",
-            ant_qtd:qtdMudou?antiga:-1
+            ant_qtd:mantem?(Number(cur.ant_qtd)||-1):(qtdMudou?antiga:-1)
           });
         }
       }
@@ -2306,6 +2309,15 @@ async function importCsv(files){
         payload.push({id:c._id,estoque:k,codigo:c.codigo,nome:c.nome,descricao:c.descricao||"",quantidade:0,ativo:c.ativo!==false,imagem:c.imagem||"",imp:stamp,novo:false,zer:true,rep:false,ant_nome:"",ant_qtd:Number(c.quantidade)||0});
       }
 
+      // itens "a separar" que não vieram na planilha: mantidos se a importação é do mesmo dia; senão deixam de ser "a separar"
+      const tocados=new Set(payload.map(p=>p.id)),limparSep=[];
+      for(const c of existentes.values()){
+        if(c.zer!==true||tocados.has(c._id))continue;
+        if(mesmoDiaImp(c.imp,stamp)&&!(Number(c.quantidade)>0)){
+          zeradosTotal++;zeradosEstoque++;
+          payload.push({id:c._id,estoque:k,codigo:c.codigo,nome:c.nome,descricao:c.descricao||"",quantidade:0,ativo:c.ativo!==false,imagem:c.imagem||"",imp:stamp,novo:false,zer:true,rep:false,ant_nome:"",ant_qtd:Number(c.ant_qtd)||-1});
+        }else limparSep.push(c._id);
+      }
       // Envia em lotes para não fazer centenas de requisições individuais.
       for(let i=0;i<payload.length;i+=200){
         const lote=payload.slice(i,i+200);
@@ -2314,6 +2326,7 @@ async function importCsv(files){
         if(error)throw error;
         totalGravadas+=lote.length;
       }
+      for(let i=0;i<limparSep.length;i+=200){const {error}=await sb.from("itens").update({zer:false}).in("id",limparSep.slice(i,i+200));if(error)throw error}
 
       const rec={
         estoque:k,

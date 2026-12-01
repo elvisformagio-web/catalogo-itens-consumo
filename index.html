@@ -47,7 +47,7 @@ input,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px so
 .tag{position:absolute;top:8px;left:8px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px}
 .tag.ok{background:var(--okb);color:var(--ok)}.tag.no{background:var(--nob);color:var(--no)}
 .tag.es{left:auto;right:8px;border-radius:6px;color:#fff;letter-spacing:.3px;text-transform:uppercase;font-size:11px}.tag.es.nv{background:#0B4A9A}.tag.es.us{background:#B35F00}.tag.dz+.tag.es{top:36px}
-.tag.dz{left:auto;right:8px;background:#222;color:#fff}
+.tag.dz{left:auto;right:8px;background:#222;color:#fff}.tag.sep{background:#b36b00;color:#fff;left:8px;top:8px;right:auto}.card.asep{outline:2px solid #e0a100}.vlg td.o .c.sep{outline:2px dashed #b36b00;outline-offset:-2px}
 .body{padding:12px;flex:1}
 .cod{font-size:12px;color:var(--mut)}
 .body>.cod{display:inline-block;background:var(--brand);color:#fff;font-size:14px;font-weight:700;letter-spacing:.3px;padding:2px 10px;border-radius:6px;margin-bottom:6px}
@@ -249,7 +249,7 @@ header #home,header #logbtn,header #pvbtn{background:transparent;color:#fff;bord
   <select id="ruaf" style="display:none"></select>
   <button id="vlay" style="display:none">🗺 Ver layout das ruas</button>
   <input type="search" id="q" placeholder="Buscar por nome, código ou descrição…">
-  <span class="tabs"><button data-f="todos" class="on">Todos</button> <button data-f="disp">Disponíveis</button> <button data-f="indisp">Indisponíveis</button> <button data-f="novo" class="est" style="display:none">Novos</button> <button data-f="usado" class="est" style="display:none">Usados</button> <button data-f="cend" class="end" style="display:none">Com endereço</button> <button data-f="send" class="end" style="display:none">Sem endereço</button> <button data-f="desat">Desativados</button></span>
+  <span class="tabs"><button data-f="todos" class="on">Todos</button> <button data-f="disp">Disponíveis</button> <button data-f="indisp">Indisponíveis</button> <button data-f="novo" class="est" style="display:none">Novos</button> <button data-f="usado" class="est" style="display:none">Usados</button> <button data-f="cend" class="end" style="display:none">Com endereço</button> <button data-f="send" class="end" style="display:none">Sem endereço</button> <button data-f="asep" class="end" style="display:none">A separar</button> <button data-f="desat">Desativados</button></span>
 </div>
 <div id="list"></div>
 </div></div>
@@ -1318,10 +1318,13 @@ function agruparEnds(E){
   return [...m.values()].sort((a,b)=>a.rua.localeCompare(b.rua,"pt-BR",{numeric:true})||a.col.localeCompare(b.col,"pt-BR")).map(g=>({rua:g.rua,endereco:[...new Set(g.itens.sort((a,b)=>a.n-b.n||a.en.localeCompare(b.en)).map(x=>x.en))].join(", ")}));
 }
 const endsDe=i=>endMap.get(i.estoque+"|"+String(i.codigo).trim())||[];
+// item que zerou na última importação e ainda precisa ser separado (continua visível nos endereçamentos até a próxima importação ou até "Separação concluída")
+const zerou=i=>i.zer===true&&!(Number(i.quantidade)>0)&&i.ativo!==false;
 function renderEnd(){
-  const imp=imps[est],base=items.filter(i=>i.estoque===est&&(admin||i.ativo!==false)&&Number(i.quantidade)>0);
-  const nCom=base.filter(i=>endsDe(i).length).length;
-  $("#stats").innerHTML=`<div class="st"><b>${base.length}</b><span>Itens com saldo neste almoxarifado</span></div><div class="st g"><b>${nCom}</b><span>Com endereço</span></div><div class="st r"><b>${base.length-nCom}</b><span>Sem endereço</span></div>`;
+  const imp=imps[est],base=items.filter(i=>i.estoque===est&&(admin||i.ativo!==false)&&(Number(i.quantidade)>0||zerou(i)));
+  const nSep=base.filter(zerou).length,nSaldo=base.length-nSep;
+  const nCom=base.filter(i=>!zerou(i)&&endsDe(i).length).length;
+  $("#stats").innerHTML=`<div class="st"><b>${nSaldo}</b><span>Itens com saldo neste almoxarifado</span></div><div class="st g"><b>${nCom}</b><span>Com endereço</span></div><div class="st r"><b>${nSaldo-nCom}</b><span>Sem endereço</span></div>${nSep?`<div class="st" style="border-color:#e0a100"><b style="color:#b36b00">${nSep}</b><span>A separar (zeraram na importação)</span></div>`:""}`;
   $("#last").textContent=endErr?"Tabela de endereços não encontrada: rode a seção 10 do SQL no Supabase.":!imp?"Nenhuma importação realizada ainda":`Planilha de ${new Date(imp.data).toLocaleString("pt-BR")}`;
   const ruas=[...new Set(ends.filter(e=>e.estoque===est).map(e=>String(e.rua||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR",{numeric:true}));
   if(ruaSel&&!ruas.includes(ruaSel))ruaSel="";
@@ -1333,11 +1336,12 @@ function renderEnd(){
     if(ruaSel&&!E.some(e=>String(e.rua||"").trim()===ruaSel))return false;
     const est1=[filtSet.has("novo")&&"NOVOS",filtSet.has("usado")&&"USADOS"].filter(Boolean);
     if(est1.length&&!est1.includes(estBem(i.codigo)))return false;
+    if(filtSet.has("asep")&&!zerou(i))return false;
     const ce=filtSet.has("cend"),se=filtSet.has("send");
     if((ce||se)&&!((ce&&E.length>0)||(se&&E.length===0)))return false;
     return true});
   if(!l.length){$("#list").innerHTML=`<div class="empty">${base.length?"Nenhum item encontrado.":"Nenhum item. Importe a planilha para começar."}</div>`;return}
-  $("#list").innerHTML='<div class="grid">'+l.map(i=>{const E=endsDe(i);return `<div class="card"><div class="img"><img loading="lazy" src="${esc(i.imagem||ph(i.nome))}" alt="" onerror="this.src='${ph(i.nome)}'">${SYS.semCodigo&&estBem(i.codigo)?`<span class="tag es ${estBem(i.codigo)==="NOVOS"?"nv":"us"}">${estBem(i.codigo)==="NOVOS"?"Novo":"Usado"}</span>`:""}</div><div class="body">${SYS.semCodigo?"":`<div class="cod">Cód. ${esc(i.codigo)}</div>`}<div class="nm">${esc(i.nome)}</div>${E.length?agruparEnds(E).map(e=>`<div class="loc"><div><small>Rua</small><b>${esc(e.rua||"—")}</b></div><div><small>Endereço</small><b>${esc(e.endereco||"—")}</b></div>${SYS.semCodigo?(estBem(i.codigo)?`<span class="alm ${estBem(i.codigo)==="NOVOS"?"nv":"us"}">${estBem(i.codigo)==="NOVOS"?"Novo":"Usado"}</span>`:""):`<span class="alm ${i.estoque}">${i.estoque==="central"?"Central":"Ceprocamp"}</span>`}</div>`).join(""):'<div class="loc sem">Sem endereço cadastrado</div>'}</div>${admin?`<div class="act" data-id="${esc(i._id)}"><button data-a="end" style="grid-column:1/-1">${E.length?"Alterar endereços":"Definir endereço"}</button></div>`:""}</div>`}).join("")+"</div>";
+  $("#list").innerHTML='<div class="grid">'+l.map(i=>{const E=endsDe(i);const zz=zerou(i);return `<div class="card${zz?" asep":""}"><div class="img"><img loading="lazy" src="${esc(i.imagem||ph(i.nome))}" alt="" onerror="this.src='${ph(i.nome)}'">${zz?`<span class="tag sep">A SEPARAR · zerou${imp&&imp.data?" em "+new Date(imp.data).toLocaleDateString("pt-BR"):""}</span>`:""}${SYS.semCodigo&&estBem(i.codigo)?`<span class="tag es ${estBem(i.codigo)==="NOVOS"?"nv":"us"}">${estBem(i.codigo)==="NOVOS"?"Novo":"Usado"}</span>`:""}</div><div class="body">${SYS.semCodigo?"":`<div class="cod">Cód. ${esc(i.codigo)}</div>`}<div class="nm">${esc(i.nome)}</div>${E.length?agruparEnds(E).map(e=>`<div class="loc"><div><small>Rua</small><b>${esc(e.rua||"—")}</b></div><div><small>Endereço</small><b>${esc(e.endereco||"—")}</b></div>${SYS.semCodigo?(estBem(i.codigo)?`<span class="alm ${estBem(i.codigo)==="NOVOS"?"nv":"us"}">${estBem(i.codigo)==="NOVOS"?"Novo":"Usado"}</span>`:""):`<span class="alm ${i.estoque}">${i.estoque==="central"?"Central":"Ceprocamp"}</span>`}</div>`).join(""):'<div class="loc sem">Sem endereço cadastrado</div>'}${zz&&admin&&Number(i.ant_qtd)>0?`<div class="qt" style="color:#b36b00">Quantidade a separar: <b>${Number(i.ant_qtd)}</b></div>`:""}</div>${admin?`<div class="act" data-id="${esc(i._id)}"><button data-a="end" style="grid-column:1/-1">${E.length?"Alterar endereços":"Definir endereço"}</button>${zz?'<button data-a="sepok" style="grid-column:1/-1;background:#b36b00;color:#fff;border-color:#b36b00">✔ Separação concluída</button>':""}</div>`:""}</div>`}).join("")+"</div>";
 }
 $("#ruaf").onchange=()=>{ruaSel=$("#ruaf").value;render()};
 let endItem=null;
@@ -1459,7 +1463,7 @@ async function upd(id,data,msg){try{const it0=items.find(x=>x._id===id);const {e
     if(ch.length){const ac=ks.length===1&&ks[0]==="ativo"?(data.ativo?"item_ativado":"item_desativado"):ks.length===1&&ks[0]==="imagem"?"item_imagem":(ks.length===1&&ks[0]==="quantidade"&&Number(data.quantidade)===0)?"item_indisponivel":(ks.length===1&&ks[0]==="quantidade")?"item_quantidade":"item_editado";
       logAlt(ac,`${logNome(it0)}${ac==="item_ativado"||ac==="item_desativado"?"":" — "+ch.join("; ")}`)}}
   await loadData()}catch(e){toast("Não foi possível salvar: "+(e.message||e.code))}}
-$("#list").addEventListener("click",e=>{const b=e.target.closest("button[data-a]");if(!b)return;const id=b.parentElement.dataset.id,it=items.find(x=>x._id===id);if(!it)return;const a=b.dataset.a;if(a==="end")openEnd(it);else if(a==="tog")upd(id,{ativo:it.ativo===false},it.ativo===false?"Item ativado":"Item desativado");else if(a==="qtd"){if(!(Number(it.quantidade)>0))toast("Este item já está indisponível (quantidade 0).");else{ivId=id;$("#ivn").textContent=`${SYS.semCodigo?"":it.codigo+" — "}${it.nome}`;$("#ivq").textContent=Number(it.quantidade)||0;$("#iv").classList.add("on")}}else if(a==="img"){imgId=id;$("#imgin").click()}else if(a==="del"){delId=id;$("#dn").textContent=`${it.codigo} — ${it.nome}`;$("#dl").classList.add("on")}else openMod(it,a)});
+$("#list").addEventListener("click",e=>{const b=e.target.closest("button[data-a]");if(!b)return;const id=b.parentElement.dataset.id,it=items.find(x=>x._id===id);if(!it)return;const a=b.dataset.a;if(a==="end")openEnd(it);else if(a==="sepok"){if(!admin)return;if(confirm(`Confirmar a separação de "${it.nome}"? O item deixará de aparecer na lista.`)){upd(id,{zer:false},"Separação concluída — item removido da lista.");try{logAlt("separacao_concluida",`${it.codigo} — ${it.nome}`)}catch(_){}}}else if(a==="tog")upd(id,{ativo:it.ativo===false},it.ativo===false?"Item ativado":"Item desativado");else if(a==="qtd"){if(!(Number(it.quantidade)>0))toast("Este item já está indisponível (quantidade 0).");else{ivId=id;$("#ivn").textContent=`${SYS.semCodigo?"":it.codigo+" — "}${it.nome}`;$("#ivq").textContent=Number(it.quantidade)||0;$("#iv").classList.add("on")}}else if(a==="img"){imgId=id;$("#imgin").click()}else if(a==="del"){delId=id;$("#dn").textContent=`${it.codigo} — ${it.nome}`;$("#dl").classList.add("on")}else openMod(it,a)});
 $("#imgin").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f||!imgId)return;try{toast("Enviando imagem…");const path=`${imgId}/${Date.now()}-${f.name.replace(/[^A-Za-z0-9._-]/g,"_")}`;const {error}=await sb.storage.from("imagens").upload(path,f,{upsert:true});if(error)throw error;const {data}=sb.storage.from("imagens").getPublicUrl(path);await upd(imgId,{imagem:data.publicUrl},"Imagem atualizada")}catch(x){toast("Falha no upload: "+(x.message||x.code))}};
 function openMod(it,mode){editId=it._id;editMode=mode;$("#mt").textContent=mode==="qtd"?"Alterar quantidade — "+it.nome:"Editar item";$("#fn").style.display=$("#fd").style.display=mode==="qtd"?"none":"block";$("#mn").value=it.nome||"";$("#md").value=it.descricao||"";$("#mq").value=Number(it.quantidade)||0;$("#ovl").classList.add("on");$("#mq").focus()}
 $("#ivc").onclick=()=>$("#iv").classList.remove("on");
@@ -1529,7 +1533,7 @@ async function registrarAcao(acao,detalhe,cat){
   return error||null;
 }
 let alRows=[],alResumo=false;
-const ACAON={importacao_req:"📋 Importou requisições",unificacao_itens:"🔗 Alterou unificação de itens",backup_sistema:"💾 Gerou backup do sistema",backup_restaurado:"♻ Restaurou backup",acesso_admin:"🔐 Alterou acesso de administrador",importacao_consumo:"📊 Importou consumo (relatório)",importacao_validades:"📅 Importou validades (relatório)",apagar_todos:"⚠ Apagou todos os itens",limpar_log:"🧹 Limpou o histórico do log",
+const ACAON={separacao_concluida:"✔ Separação concluída",importacao_req:"📋 Importou requisições",unificacao_itens:"🔗 Alterou unificação de itens",backup_sistema:"💾 Gerou backup do sistema",backup_restaurado:"♻ Restaurou backup",acesso_admin:"🔐 Alterou acesso de administrador",importacao_consumo:"📊 Importou consumo (relatório)",importacao_validades:"📅 Importou validades (relatório)",apagar_todos:"⚠ Apagou todos os itens",limpar_log:"🧹 Limpou o histórico do log",
   item_ativado:"✅ Ativou item",item_desativado:"⛔ Desativou item",item_editado:"✏️ Editou item",item_quantidade:"🔢 Alterou quantidade",item_indisponivel:"🚫 Marcou item como indisponível",item_imagem:"🖼 Alterou imagem do item",item_excluido:"🗑 Excluiu item",
   importacao_planilha:"⬆ Importou planilha",importacao_imagens:"🖼 Importou imagens",importacao_enderecos:"📍 Importou endereços",
   endereco_editado:"📍 Editou endereços do item",endereco_incluido:"📍 Incluiu endereço",endereco_removido:"📍 Removeu endereço"};
@@ -1926,7 +1930,7 @@ const vlRuaN=v=>{const t=String(v??"").toUpperCase().replace(/\bRUA\b/g," "),m=/
 const vlEndN=v=>{const t=String(v??"").toUpperCase(),m=/\b([A-Z])\s*[-\s]*(\d{1,2})\b/.exec(t);return m?m[1]+String(parseInt(m[2],10)):t.replace(/[\s\-_.\/]/g,"")};
 function vlDesenhar(){
   const k=est,E2=x=>x;
-  const it=new Map(items.filter(i=>i.estoque===k&&(admin||i.ativo!==false)&&Number(i.quantidade)>0).map(i=>[String(i.codigo).trim(),i]));
+  const it=new Map(items.filter(i=>i.estoque===k&&(admin||i.ativo!==false)&&(Number(i.quantidade)>0||zerou(i))).map(i=>[String(i.codigo).trim(),i]));
   const cel=new Map(),cont={};
   const vistos=new Set();
   ends.filter(e=>e.estoque===k).forEach(e=>{
@@ -1952,7 +1956,7 @@ function vlDesenhar(){
       const l=cel.get(b.rua+"|"+L+"|"+lv);
       const dk=b.rua+"|"+L+"|"+lv;
       if(!l){h+=`<td class="v" data-k="${dk}">—</td>`;continue}
-      h+='<td class="o" data-k="'+dk+'" title="'+esc(L+lv)+'">'+l.map(({i,id})=>{const est2=SYS.semCodigo&&admin?estBem(i.codigo):"";const t=SYS.semCodigo?`${i.nome}${est2?" ("+(est2==="NOVOS"?"novo":"usado")+")":""}`:`<b>${esc(i.codigo)}</b> ${esc(i.nome)}`;const g=vlGrupo(i),ix=gIdx.get(g);return `<span class="c${vlGrp&&vlGrp!==g?" dim":""}" data-id="${esc(id)}" data-k="${dk}" data-cod="${esc(i.codigo)}" style="background:${vlCor(ix,1)};border-left:4px solid ${vlCor(ix,0)}">${SYS.semCodigo?esc(t):t}</span>`}).join("")+"</td>";
+      h+='<td class="o" data-k="'+dk+'" title="'+esc(L+lv)+'">'+l.map(({i,id})=>{const est2=SYS.semCodigo&&admin?estBem(i.codigo):"";const t=SYS.semCodigo?`${i.nome}${est2?" ("+(est2==="NOVOS"?"novo":"usado")+")":""}`:`<b>${esc(i.codigo)}</b> ${esc(i.nome)}`;const g=vlGrupo(i),ix=gIdx.get(g);return `<span class="c${vlGrp&&vlGrp!==g?" dim":""}${zerou(i)?" sep":""}" data-id="${esc(id)}" data-k="${dk}" data-cod="${esc(i.codigo)}" style="background:${vlCor(ix,1)};border-left:4px solid ${vlCor(ix,0)}">${zerou(i)?"⚠ A SEPARAR · ":""}${SYS.semCodigo?esc(t):t}</span>`}).join("")+"</td>";
     }
     h+="</tr>";
   }

@@ -238,6 +238,7 @@ header #home,header #logbtn,header #pvbtn{background:transparent;color:#fff;bord
   <div class="sub">Gera a planilha/PDF com consumo médio de 12 e 3 meses, entradas e saídas do mês, saldo, valor, vencimentos em 6 meses e autonomia. As janelas de 12 e 3 meses terminam no último dia do mês escolhido (ou na última data importada).</div>
   <label class="sub" style="display:grid;gap:4px">Mês de referência<input type="month" id="rrelmes"></label>
   <label class="sub" style="display:grid;gap:4px">Almoxarifado<select id="rrelest"><option value="todos">Todos (uma aba/seção por almoxarifado)</option><option value="central">Almoxarifado Central</option><option value="ceprocamp">Almoxarifado Ceprocamp</option></select></label>
+  <label class="sub" style="display:grid;gap:4px">Consumo considerado<select id="rrelcons"><option value="fisico">Físico — como saiu de cada almoxarifado, líquido de estornos (recomendado para reposição)</option><option value="reatrib">Reatribuído — pedidos de unidades Ceprocamp ao Ceprocamp, demais ao Central</option></select></label>
   <div class="row"><button id="rrelx" class="pri">⬇ Excel (.xlsx)</button><button id="rrelp" class="pri">⬇ PDF</button><button id="rrelc">Fechar</button></div></div></div>
 <div class="ovl" id="rimpm"><div class="mod" style="max-width:640px;max-height:90vh;overflow:auto"><b>Importar movimentações</b>
   <div class="sub" style="margin-bottom:6px">Origem: relatório do SIM <b>06.04.99.02.03 Movimentação Detalhada - Período</b>.</div>
@@ -924,8 +925,9 @@ function rRelDados(est,mesIni){ // mesIni = ms do dia 1 do mês de referência
   const val=new Map();for(const v of REL.val){if(v.est!==est||v.t>ate6)continue;let o=val.get(v.cod);if(!o){o={d:v.t,q:0};val.set(v.cod,o)}o.d=Math.min(o.d,v.t);o.q+=v.qtd||0}
   const rows=[];
   for(const P of REL.prods.values()){if(P.est!==est)continue;
+    if(!(P.qi>0)&&!(P.qf>0)&&P.movs.every(m=>m.adj))continue; // item que este almoxarifado nunca estocou (só aparece por reatribuição)
     const x=rCalc(P,de12,ate,J),m=rCalc(P,mesIni,ate,J).per,vv=val.get(P.cod);
-    const r={cod:P.cod,fmt:String(P.cod).replace(/\D/g,"").padStart(6,"0"),desc:P.desc,ent:m.compraQ,sai:m.liqQ,tot12:x.a12.liqQ,med12:x.a12.mQ,med3:x.a3.mQ,val12:x.a12.liqV,saldo:x.saldo,valor:x.valor,venc:vv?vv.d:null,qvenc:vv?vv.q:0,aut12:x.a12.mQ>0?x.saldo/x.a12.mQ:null,aut3:x.a3.mQ>0?x.saldo/x.a3.mQ:null};
+    const r={cod:P.cod,fmt:String(P.cod),desc:P.desc,ent:m.compraQ,sai:m.liqQ,tot12:x.a12.liqQ,med12:x.a12.mQ,med3:x.a3.mQ,val12:x.a12.liqV,saldo:x.saldo,valor:x.valor,venc:vv?vv.d:null,qvenc:vv?vv.q:0,aut12:x.a12.mQ>0?x.saldo/x.a12.mQ:null,aut3:x.a3.mQ>0?x.saldo/x.a3.mQ:null};
     if(r.ent||r.sai||r.tot12||r.saldo>0||r.qvenc)rows.push(r)}
   rows.sort((a,b)=>(+a.cod-+b.cod)||(a.cod<b.cod?-1:1));
   const S=k=>rows.reduce((s,r)=>s+(r[k]||0),0);
@@ -939,7 +941,7 @@ const rRelCols=(mes3)=>[
  {k:"venc",t:"Vencimento Próximo (6 meses)",p:"Venc. próximo (6 meses)",w:13,f:"dt"},{k:"qvenc",t:"Quantidade a vencer (6 meses)",p:"Qtd. a vencer (6 meses)",w:13,f:"i"},
  {k:"aut12",t:"Autonomia do Estoque em Meses Considerando Últimos 12 meses",p:"Autonomia (meses) 12m",w:17,f:"a"},{k:"aut3",t:"Autonomia do Estoque em Meses Considerando Últimos 3 meses",p:"Autonomia (meses) 3m",w:17,f:"a"}];
 const rN2=(v,d)=>v==null?"":new Intl.NumberFormat("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d}).format(v);
-function rRelTxt(r,c){const v=r[c.k];if(v==null||v==="")return"";switch(c.f){case"t":return String(v);case"i":return rN2(Math.round(v*100)/100%1===0?v:v,Math.round(v)===v?0:2);case"d":return rN2(v,2);case"r":return "R$ "+rN2(v,2);case"dt":return rBr(v);case"a":return rN2(v,1)}return String(v)}
+function rRelTxt(r,c){const v=r[c.k];if(c.f==="a"&&v==null&&r.cod!=null)return"SEM MOV.";if(v==null||v==="")return"";switch(c.f){case"t":return String(v);case"i":return rN2(Math.round(v*100)/100%1===0?v:v,Math.round(v)===v?0:2);case"d":return rN2(v,2);case"r":return "R$ "+rN2(v,2);case"dt":return rBr(v);case"a":return rN2(v,1)}return String(v)}
 /* ----- Excel (.xlsx escrito direto em XML, com formatação) ----- */
 const xe=s=>String(s).replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");
 const xcol=i=>{let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
@@ -950,9 +952,9 @@ async function rRelXlsx(D,tit,mes3,geradoEm){
   const sheets=D.map((d,si)=>{
     const R=[];const cell=(c,r,v,s,tp)=>v==null||v===""?`<c r="${xcol(c)}${r}" s="${s}"/>`:tp==="n"?`<c r="${xcol(c)}${r}" s="${s}"><v>${v}</v></c>`:`<c r="${xcol(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
     R.push(`<row r="1" ht="22" customHeight="1">${cell(0,1,`${RNOMEST[d.est]} — Consumo Médio Mensal`,8)}</row>`);
-    R.push(`<row r="2">${cell(0,2,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""} · Posição de estoque em ${rBr(d.ate)} · Janelas de 12 e 3 meses encerradas na data · Gerado em ${geradoEm}${RS.corr!==false?" · Consumo atribuído ao almoxarifado correto da unidade":""}`,9)}</row>`);
+    R.push(`<row r="2">${cell(0,2,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""} · Posição de estoque em ${rBr(d.ate)} · Janelas de 12 e 3 meses encerradas na data · Gerado em ${geradoEm}${RS.corr!==false?" · Consumo REATRIBUÍDO ao almoxarifado correto da unidade":" · Consumo físico (como saiu de cada almoxarifado), líquido de estornos e devoluções"}`,9)}</row>`);
     R.push(`<row r="4" ht="54" customHeight="1">${C.map((c,i)=>cell(i,4,c.t,1)).join("")}</row>`);
-    d.rows.forEach((r,ri)=>{const n=5+ri;R.push(`<row r="${n}">${C.map((c,i)=>{const v=r[c.k];return c.f==="t"?cell(i,n,v,2):cell(i,n,v==null?null:(c.f==="dt"?Math.round(v/864e5)+25569:Math.round(v*1e6)/1e6),sty[c.f],"n")}).join("")}</row>`)});
+    d.rows.forEach((r,ri)=>{const n=5+ri;R.push(`<row r="${n}">${C.map((c,i)=>{const v=r[c.k];if(c.f==="a"&&v==null)return cell(i,n,"SEM MOVIMENTAÇÃO",2);return c.f==="t"?cell(i,n,v,2):cell(i,n,v==null?null:(c.f==="dt"?Math.round(v/864e5)+25569:Math.round(v*1e6)/1e6),sty[c.f],"n")}).join("")}</row>`)});
     const n=5+d.rows.length,T=d.tot;
     const tv={ent:T.ent,sai:T.sai,tot12:T.tot12,val12:T.val12,saldo:T.saldo,valor:T.valor,qvenc:T.qvenc};
     R.push(`<row r="${n}">${C.map((c,i)=>i===0?cell(0,n,"TOTAL",10):tv[c.k]!=null?cell(i,n,Math.round(tv[c.k]*100)/100,c.f==="r"?11:12,"n"):cell(i,n,null,10)).join("")}</row>`);
@@ -988,7 +990,7 @@ function rRelPdf(D,tit,mes3,geradoEm){
     return o};
   const nova=(d,idx)=>{cur={s:"",y:0};pages.push(cur);
     cur.s+=T(M,H-M-8,`${RNOMEST[d.est]} — Consumo Médio Mensal`,12,true);
-    cur.s+=T(M,H-M-20,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""}  ·  Posição de estoque em ${rBr(d.ate)}  ·  Gerado em ${geradoEm}`,6.8,false);
+    cur.s+=T(M,H-M-20,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""}  ·  Posição de estoque em ${rBr(d.ate)}  ·  Gerado em ${geradoEm}  ·  ${RS.corr!==false?"Consumo reatribuído ao almoxarifado correto":"Consumo físico (líquido de estornos/devoluções)"}`,6.8,false);
     cur.s+=cab(H-M-26);cur.y=H-M-26-28};
   D.forEach(d=>{
     nova(d);let k=0;
@@ -1018,23 +1020,25 @@ function rRelBaixar(blob,nome){const a=document.createElement("a");a.href=URL.cr
 async function rRelGerar(fmt){
   const mes=rEl("rrelmes").value,ae=rEl("rrelest").value;if(!mes)return toast("Escolha o mês de referência.",6000);
   const [y,m]=mes.split("-").map(Number),mesIni=Date.UTC(y,m-1,1),tit=`${R_MESES[m-1]}/${y}`,mes3=`${R_MES3[m-1]}/${y}`;
-  const ests=(ae==="todos"?Object.keys(REL.cov):[ae]).filter(e=>REL.cov[e]);
-  const D=ests.map(e=>rRelDados(e,mesIni)).filter(Boolean),ok=D.filter(d=>!d.vazio);
-  if(!ok.length)return toast("Não há dados importados para o mês escolhido.",8000);
-  const agora=new Date().toLocaleString("pt-BR"),stamp=`${y}-${String(m).padStart(2,"0")}`;
-  const sufixo=ae==="todos"?"":"-"+ae;
+  const corrAnt=RS.corr,novo=rEl("rrelcons").value==="reatrib";
   try{
+    if(novo!==corrAnt){RS.corr=novo;rMontar()}
+    const ests=(ae==="todos"?Object.keys(REL.cov):[ae]).filter(e=>REL.cov[e]);
+    const D=ests.map(e=>rRelDados(e,mesIni)).filter(Boolean),ok=D.filter(d=>!d.vazio);
+    if(!ok.length)return toast("Não há dados importados para o mês escolhido.",8000);
+    const agora=new Date().toLocaleString("pt-BR"),stamp=`${y}-${String(m).padStart(2,"0")}`,sufixo=(ae==="todos"?"":"-"+ae)+(novo?"-reatribuido":"");
     if(fmt==="xlsx")rRelBaixar(await rRelXlsx(ok,tit,mes3,agora),`consumo-medio-mensal-${stamp}${sufixo}.xlsx`);
     else rRelBaixar(rRelPdf(ok,tit,mes3,agora),`consumo-medio-mensal-${stamp}${sufixo}.pdf`);
     const sem=D.filter(d=>d.vazio).map(d=>RNOMEST[d.est]);
     toast(`Relatório gerado (${ok.map(d=>RNOMEST[d.est]+": "+d.rows.length+" itens").join(" · ")}).${sem.length?" Sem dados no mês: "+sem.join(", ")+".":""}`,9000);
-    try{logAlt("relatorio_exportado",`Consumo médio mensal ${tit} (${fmt.toUpperCase()})`)}catch(_){}
+    try{logAlt("relatorio_exportado",`Consumo médio mensal ${tit} (${fmt.toUpperCase()}, consumo ${novo?"reatribuído":"físico"})`)}catch(_){}
   }catch(e){toast("Falha ao gerar o relatório: "+(e.message||e),10000)}
+  finally{if(RS.corr!==corrAnt){RS.corr=corrAnt;rMontar()}}
 }
 function rRelAbrir(){
   const per=rPeriodoAtual();if(!per)return toast("Importe os dados do relatório primeiro.",6000);
   const d=new Date(per.ate);rEl("rrelmes").value=d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0");
-  rEl("rrelest").value=RS.est==="todos"?"todos":RS.est;rEl("rrelm").classList.add("on")
+  rEl("rrelest").value=RS.est==="todos"?"todos":RS.est;rEl("rrelcons").value="fisico";rEl("rrelm").classList.add("on")
 }
 
 /* ---------- aba: Unificação de itens ---------- */

@@ -224,7 +224,8 @@ header #home,header #logbtn,header #pvbtn{background:transparent;color:#fff;bord
 <div id="rel" style="display:none"><div class="wrap">
 <header>
   <div class="lg"><img id="rlogo" alt="FUMEC"><div><h1>Relatório de Consumo</h1><div class="sub">FUMEC · indicadores de movimentação, consumo e autonomia dos almoxarifados</div></div></div>
-  <div class="ab"><button data-go="">⬅ Início</button><button id="rimpbtn" style="display:none">📥 Importar consumo</button><button id="rreqbtn" style="display:none">📋 Importar requisições</button><button id="rvalbtn" style="display:none">📅 Importar validades</button><button id="rrel">📊 Relatório mensal (Excel/PDF)</button><button id="rexp">⬇ Exportar itens (CSV)</button><button id="rprint">🖨 Imprimir</button><button id="rref">⟳ Atualizar</button></div>
+  <div class="ab"><button data-go="">⬅ Início</button><button id="rimpbtn" style="display:none" title="Planilha do SIM: 06.04.99.02.03 Movimentação Detalhada - Período">📥 Importar movimentações</button><button id="rreqbtn" style="display:none" title="Planilha do SIM: 06.04.99.03.02 Movimento de Material por Unidade no Período">📋 Importar requisições</button><button id="rvalbtn" style="display:none">📅 Importar validades</button><button id="rrel">📊 Relatório mensal (Excel/PDF)</button><button id="rexp">⬇ Exportar itens (CSV)</button><button id="rprint">🖨 Imprimir</button><button id="rref">⟳ Atualizar</button></div>
+  <div class="sub" id="rnote" style="display:none;margin:6px 0 0"><b>Importar movimentações:</b> relatório do SIM <b>06.04.99.02.03 Movimentação Detalhada - Período</b> (uma planilha por almoxarifado). &nbsp;·&nbsp; <b>Importar requisições:</b> relatório do SIM <b>06.04.99.03.02 Movimento de Material por Unidade no Período</b>.</div>
 </header>
 <div id="rfil"><div class="rl-bar"><span class="rl-seg" id="rest"><button data-e="todos" class="on">Todos os almoxarifados</button><button data-e="central">Central</button><button data-e="ceprocamp">Ceprocamp</button></span>
   <select id="rper"></select> <label class="sub">de <input type="date" id="rde"></label> <label class="sub">até <input type="date" id="rate"></label>
@@ -238,7 +239,8 @@ header #home,header #logbtn,header #pvbtn{background:transparent;color:#fff;bord
   <label class="sub" style="display:grid;gap:4px">Mês de referência<input type="month" id="rrelmes"></label>
   <label class="sub" style="display:grid;gap:4px">Almoxarifado<select id="rrelest"><option value="todos">Todos (uma aba/seção por almoxarifado)</option><option value="central">Almoxarifado Central</option><option value="ceprocamp">Almoxarifado Ceprocamp</option></select></label>
   <div class="row"><button id="rrelx" class="pri">⬇ Excel (.xlsx)</button><button id="rrelp" class="pri">⬇ PDF</button><button id="rrelc">Fechar</button></div></div></div>
-<div class="ovl" id="rimpm"><div class="mod" style="max-width:640px;max-height:90vh;overflow:auto"><b>Importar planilhas de consumo</b>
+<div class="ovl" id="rimpm"><div class="mod" style="max-width:640px;max-height:90vh;overflow:auto"><b>Importar movimentações</b>
+  <div class="sub" style="margin-bottom:6px">Origem: relatório do SIM <b>06.04.99.02.03 Movimentação Detalhada - Período</b>.</div>
   <div class="sub">Confira o <b>período</b> coberto por cada planilha (já sugerido pelas datas do arquivo — mês inicial e final). Ao importar, as movimentações do almoxarifado <b>dentro desse período</b> são substituídas; o que estiver fora dele é mantido. O saldo atual é o da planilha com período mais recente.</div>
   <div id="rimpb"></div><div class="row"><button id="rimpc">Cancelar</button><button class="pri" id="rimpok">Importar</button></div></div></div>
 <div id="app" style="display:none"><div class="wrap">
@@ -833,7 +835,7 @@ function rAudit(X){
 function rRender(){
   const box=rEl("rbody");
   if(!REL||!REL.cargas.length){
-    box.innerHTML=`<div class="rl-card" style="text-align:center;padding:34px 16px"><div style="font-size:42px">📊</div><h2 style="margin:6px 0">Nenhum dado de consumo importado ainda</h2><div class="sub" style="max-width:640px;margin:0 auto 14px">${admin?"Clique em <b>Importar consumo</b> e selecione de uma só vez as duas planilhas de movimentação (Almoxarifado Central e Ceprocamp). Você escolhe o período de cada arquivo na importação, então pode subir períodos maiores ou menores que 12 meses.":"Um administrador precisa importar as planilhas de movimentação de consumo."}</div>${admin?'<button class="pri" id="rimp2">📥 Importar consumo</button>':""}</div>`;
+    box.innerHTML=`<div class="rl-card" style="text-align:center;padding:34px 16px"><div style="font-size:42px">📊</div><h2 style="margin:6px 0">Nenhum dado de consumo importado ainda</h2><div class="sub" style="max-width:640px;margin:0 auto 14px">${admin?"Clique em <b>Importar movimentações</b> e selecione de uma só vez as duas planilhas (Almoxarifado Central e Ceprocamp), extraídas do SIM no relatório <b>06.04.99.02.03 Movimentação Detalhada - Período</b>. Você escolhe o período de cada arquivo na importação, então pode subir períodos maiores ou menores que 12 meses.":"Um administrador precisa importar as planilhas de movimentação de consumo."}</div>${admin?'<button class="pri" id="rimp2">📥 Importar movimentações</button>':""}</div>`;
     const b=rEl("rimp2");if(b)b.onclick=()=>rEl("rfile").click();
     rEl("rfil").style.display="none";return;
   }
@@ -1108,7 +1110,7 @@ async function rImportarReq(files){
 function rAbaReq(X){
   const {per}=X,Q=(REL.req||[]);
   const sw=`<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="rcorr" style="width:auto" ${RS.corr!==false?"checked":""}> <b>Atribuir o consumo ao almoxarifado correto da unidade requisitante</b> <span class="sub">(vale para todas as abas)</span></label>`;
-  if(!Q.length)return`<div class="rl-card"><h3>Requisições por unidade requisitante</h3><div class="sub">Ainda não há requisições importadas. ${admin?"Use <b>Importar requisições</b> (relatório de requisições ao almoxarifado, com a coluna NOME_UNIDADE).":"Peça a um administrador para importar o relatório de requisições."}</div></div>`;
+  if(!Q.length)return`<div class="rl-card"><h3>Requisições por unidade requisitante</h3><div class="sub">Ainda não há requisições importadas. ${admin?"Use <b>Importar requisições</b> (relatório do SIM <b>06.04.99.03.02 Movimento de Material por Unidade no Período</b>, com a coluna NOME_UNIDADE).":"Peça a um administrador para importar o relatório de requisições."}</div></div>`;
   const P=Q.filter(q=>q.t>=per.de&&q.t<=per.ate),W=P.filter(q=>q.est!==q.prop);
   const sum=(L,k)=>L.reduce((s,q)=>s+q[k],0),pc=(a,b)=>b?rN(100*a/b,1)+"%":"—";
   const cenCep=W.filter(q=>q.prop==="ceprocamp"),cepCen=W.filter(q=>q.prop==="central");
@@ -1137,7 +1139,7 @@ function rCausa(q){
 }
 function rAbaFalta(X){
   const {per}=X,Q=(REL.req||[]);
-  if(!Q.length)return`<div class="rl-card"><h3>Falta de saldo nos pedidos do almoxarifado errado</h3><div class="sub">Importe as requisições (botão <b>Importar requisições</b>) para ver esta análise.</div></div>`;
+  if(!Q.length)return`<div class="rl-card"><h3>Falta de saldo nos pedidos do almoxarifado errado</h3><div class="sub">Importe as requisições (botão <b>Importar requisições</b>, relatório do SIM 06.04.99.03.02 Movimento de Material por Unidade no Período) para ver esta análise.</div></div>`;
   const NM=e=>e==="ceprocamp"?"Ceprocamp":"Central",pc=(a,b)=>b?rN(100*a/b,1)+"%":"—",sum=(L,k)=>L.reduce((s,q)=>s+q[k],0);
   const wrong=Q.filter(q=>q.est!==q.prop&&q.qa>0);for(const q of wrong)q.ca=rCausa(q);
   const W=wrong.filter(q=>q.t>=per.de&&q.t<=per.ate);
@@ -1260,7 +1262,7 @@ function rCsv(){
 }
 async function relEnter(force){
   rEl("rlogo").src=$("#plogo").src;
-  const adm=!!admin;["rimpbtn","rreqbtn","rvalbtn"].forEach(i=>rEl(i).style.display=adm?"":"none");
+  const adm=!!admin;["rimpbtn","rreqbtn","rvalbtn"].forEach(i=>rEl(i).style.display=adm?"":"none");rEl("rnote").style.display=adm?"":"none";
   if(REL&&!force){rRender();return}
   rEl("rbody").innerHTML='<div class="empty">Carregando dados de consumo…</div>';
   try{await rCarregar()}catch(e){const m=String(e.message||e);rEl("rbody").innerHTML=`<div class="rl-card"><h3>Não foi possível carregar os dados</h3><div class="sub">${esc(m)}${/relation|does not exist|consumo_/.test(m)?"<br><br>Execute a <b>seção 18</b> do arquivo seguranca-supabase.sql no Supabase (SQL Editor) e atualize a página.":""}</div></div>`;return}

@@ -224,7 +224,7 @@ header #home,header #logbtn,header #pvbtn{background:transparent;color:#fff;bord
 <div id="rel" style="display:none"><div class="wrap">
 <header>
   <div class="lg"><img id="rlogo" alt="FUMEC"><div><h1>Relatório de Consumo</h1><div class="sub">FUMEC · indicadores de movimentação, consumo e autonomia dos almoxarifados</div></div></div>
-  <div class="ab"><button data-go="">⬅ Início</button><button id="rimpbtn" style="display:none">📥 Importar consumo</button><button id="rreqbtn" style="display:none">📋 Importar requisições</button><button id="rvalbtn" style="display:none">📅 Importar validades</button><button id="rexp">⬇ Exportar itens (CSV)</button><button id="rprint">🖨 Imprimir</button><button id="rref">⟳ Atualizar</button></div>
+  <div class="ab"><button data-go="">⬅ Início</button><button id="rimpbtn" style="display:none">📥 Importar consumo</button><button id="rreqbtn" style="display:none">📋 Importar requisições</button><button id="rvalbtn" style="display:none">📅 Importar validades</button><button id="rrel">📊 Relatório mensal (Excel/PDF)</button><button id="rexp">⬇ Exportar itens (CSV)</button><button id="rprint">🖨 Imprimir</button><button id="rref">⟳ Atualizar</button></div>
 </header>
 <div id="rfil"><div class="rl-bar"><span class="rl-seg" id="rest"><button data-e="todos" class="on">Todos os almoxarifados</button><button data-e="central">Central</button><button data-e="ceprocamp">Ceprocamp</button></span>
   <select id="rper"></select> <label class="sub">de <input type="date" id="rde"></label> <label class="sub">até <input type="date" id="rate"></label>
@@ -233,6 +233,11 @@ header #home,header #logbtn,header #pvbtn{background:transparent;color:#fff;bord
 <div id="rbody"></div>
 <input type="file" id="rfile" multiple accept=".xlsx,.xls,.csv,.txt" hidden><input type="file" id="rvalfile" multiple accept=".xlsx,.xls,.csv,.txt" hidden><input type="file" id="rreqfile" multiple accept=".xlsx,.xls,.csv,.txt" hidden>
 </div></div>
+<div class="ovl" id="rrelm"><div class="mod" style="max-width:520px"><b>Relatório de consumo médio mensal</b>
+  <div class="sub">Gera a planilha/PDF com consumo médio de 12 e 3 meses, entradas e saídas do mês, saldo, valor, vencimentos em 6 meses e autonomia. As janelas de 12 e 3 meses terminam no último dia do mês escolhido (ou na última data importada).</div>
+  <label class="sub" style="display:grid;gap:4px">Mês de referência<input type="month" id="rrelmes"></label>
+  <label class="sub" style="display:grid;gap:4px">Almoxarifado<select id="rrelest"><option value="todos">Todos (uma aba/seção por almoxarifado)</option><option value="central">Almoxarifado Central</option><option value="ceprocamp">Almoxarifado Ceprocamp</option></select></label>
+  <div class="row"><button id="rrelx" class="pri">⬇ Excel (.xlsx)</button><button id="rrelp" class="pri">⬇ PDF</button><button id="rrelc">Fechar</button></div></div></div>
 <div class="ovl" id="rimpm"><div class="mod" style="max-width:640px;max-height:90vh;overflow:auto"><b>Importar planilhas de consumo</b>
   <div class="sub">Confira o <b>período</b> coberto por cada planilha (já sugerido pelas datas do arquivo — mês inicial e final). Ao importar, as movimentações do almoxarifado <b>dentro desse período</b> são substituídas; o que estiver fora dele é mantido. O saldo atual é o da planilha com período mais recente.</div>
   <div id="rimpb"></div><div class="row"><button id="rimpc">Cancelar</button><button class="pri" id="rimpok">Importar</button></div></div></div>
@@ -906,6 +911,130 @@ function rTabela(vis,per){
   return`<div class="rl-card" id="rtab"><h3>Itens <span class="sub">${rN(vis.length)} item(ns)${RS.status?" — situação: <b>"+R_ST[RS.status][0]+"</b>"+(RS.rec?" · demanda recorrente (consumo em ≥3 meses)":"")+" <a href='#' id='rlimpa'>limpar</a>":""}${RS.mx?" — matriz ABC|XYZ: <b>"+RS.mx+"</b> <a href='#' id='rlimpa'>limpar</a>":""}${RS.par?" — sem saída há ≥ <b>"+RS.par+" dias</b> <a href='#' id='rlimpa'>limpar</a>":""} · período ${rBr(per.de)} a ${rBr(per.ate)} · médias em unidades/mês</span></h3><div class="rl-topscroll" id="rtop" title="Role para os lados"><div></div></div><div class="rl-tbl" id="rtbl"><table class="rl-t"><thead><tr>${th}</tr></thead><tbody>${tr||'<tr><td colspan="20" class="sub">Nenhum item.</td></tr>'}</tbody></table></div>${L.length>show.length?`<div style="text-align:center;margin-top:10px"><button id="rmais">Mostrar mais (${rN(L.length-show.length)} restantes)</button></div>`:""}</div>`;
 }
 
+/* ---------- Relatório de Consumo Médio Mensal (Excel e PDF) ---------- */
+const R_MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const R_MES3=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+function rRelDados(est,mesIni){ // mesIni = ms do dia 1 do mês de referência
+  const cv=REL.cov[est];if(!cv)return null;
+  const fimMes=Date.UTC(new Date(mesIni).getUTCFullYear(),new Date(mesIni).getUTCMonth()+1,0);
+  if(cv.ini>fimMes||cv.fim<mesIni)return{vazio:true,est};
+  const ate=Math.min(fimMes,cv.fim),J=rJanelas(ate),de12=rAddM(ate,-12)+RDAY,ate6=rAddM(ate,6);
+  const val=new Map();for(const v of REL.val){if(v.est!==est||v.t>ate6)continue;let o=val.get(v.cod);if(!o){o={d:v.t,q:0};val.set(v.cod,o)}o.d=Math.min(o.d,v.t);o.q+=v.qtd||0}
+  const rows=[];
+  for(const P of REL.prods.values()){if(P.est!==est)continue;
+    const x=rCalc(P,de12,ate,J),m=rCalc(P,mesIni,ate,J).per,vv=val.get(P.cod);
+    const r={cod:P.cod,fmt:String(P.cod).replace(/\D/g,"").padStart(6,"0"),desc:P.desc,ent:m.compraQ,sai:m.liqQ,tot12:x.a12.liqQ,med12:x.a12.mQ,med3:x.a3.mQ,val12:x.a12.liqV,saldo:x.saldo,valor:x.valor,venc:vv?vv.d:null,qvenc:vv?vv.q:0,aut12:x.a12.mQ>0?x.saldo/x.a12.mQ:null,aut3:x.a3.mQ>0?x.saldo/x.a3.mQ:null};
+    if(r.ent||r.sai||r.tot12||r.saldo>0||r.qvenc)rows.push(r)}
+  rows.sort((a,b)=>(+a.cod-+b.cod)||(a.cod<b.cod?-1:1));
+  const S=k=>rows.reduce((s,r)=>s+(r[k]||0),0);
+  return{est,rows,ate,parcial:ate<fimMes,tot:{ent:S("ent"),sai:S("sai"),tot12:S("tot12"),val12:S("val12"),saldo:S("saldo"),valor:S("valor"),qvenc:S("qvenc")}}
+}
+const rRelCols=(mes3)=>[
+ {k:"cod",t:"Código do Produto",p:"Código",w:9.5,f:"t"},{k:"fmt",t:"Código Formatado",p:"Cód. formatado",w:11,f:"t"},{k:"desc",t:"Descrição do Produto",p:"Descrição do produto",w:62,f:"t"},
+ {k:"ent",t:`Quantidade Entradas (${mes3})`,p:`Entradas (${mes3})`,w:15,f:"i"},{k:"sai",t:`Quantidade Saídas (${mes3})`,p:`Saídas (${mes3})`,w:15,f:"i"},
+ {k:"tot12",t:"Consumo Total no Período (12 meses)",p:"Consumo total 12 meses",w:15,f:"i"},{k:"med12",t:"Consumo Médio Últimos 12 meses",p:"Consumo médio 12 meses",w:13,f:"d"},{k:"med3",t:"Consumo Médio Últimos 3 meses",p:"Consumo médio 3 meses",w:13,f:"d"},
+ {k:"val12",t:"Valor Total Consumido no Período (12 meses)",p:"Valor consumido 12 meses",w:17,f:"r"},{k:"saldo",t:"Saldo Estoque",p:"Saldo estoque",w:11,f:"i"},{k:"valor",t:"Valor Estoque",p:"Valor estoque",w:14,f:"r"},
+ {k:"venc",t:"Vencimento Próximo (6 meses)",p:"Venc. próximo (6 meses)",w:13,f:"dt"},{k:"qvenc",t:"Quantidade a vencer (6 meses)",p:"Qtd. a vencer (6 meses)",w:13,f:"i"},
+ {k:"aut12",t:"Autonomia do Estoque em Meses Considerando Últimos 12 meses",p:"Autonomia (meses) 12m",w:17,f:"a"},{k:"aut3",t:"Autonomia do Estoque em Meses Considerando Últimos 3 meses",p:"Autonomia (meses) 3m",w:17,f:"a"}];
+const rN2=(v,d)=>v==null?"":new Intl.NumberFormat("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d}).format(v);
+function rRelTxt(r,c){const v=r[c.k];if(v==null||v==="")return"";switch(c.f){case"t":return String(v);case"i":return rN2(Math.round(v*100)/100%1===0?v:v,Math.round(v)===v?0:2);case"d":return rN2(v,2);case"r":return "R$ "+rN2(v,2);case"dt":return rBr(v);case"a":return rN2(v,1)}return String(v)}
+/* ----- Excel (.xlsx escrito direto em XML, com formatação) ----- */
+const xe=s=>String(s).replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");
+const xcol=i=>{let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+async function rRelXlsx(D,tit,mes3,geradoEm){
+  if(!window.JSZip)throw new Error("Biblioteca JSZip não carregou. Recarregue a página.");
+  const C=rRelCols(mes3),zip=new JSZip();
+  const sty={t:2,i:3,d:4,r:5,dt:6,a:7};
+  const sheets=D.map((d,si)=>{
+    const R=[];const cell=(c,r,v,s,tp)=>v==null||v===""?`<c r="${xcol(c)}${r}" s="${s}"/>`:tp==="n"?`<c r="${xcol(c)}${r}" s="${s}"><v>${v}</v></c>`:`<c r="${xcol(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+    R.push(`<row r="1" ht="22" customHeight="1">${cell(0,1,`${RNOMEST[d.est]} — Consumo Médio Mensal`,8)}</row>`);
+    R.push(`<row r="2">${cell(0,2,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""} · Posição de estoque em ${rBr(d.ate)} · Janelas de 12 e 3 meses encerradas na data · Gerado em ${geradoEm}${RS.corr!==false?" · Consumo atribuído ao almoxarifado correto da unidade":""}`,9)}</row>`);
+    R.push(`<row r="4" ht="54" customHeight="1">${C.map((c,i)=>cell(i,4,c.t,1)).join("")}</row>`);
+    d.rows.forEach((r,ri)=>{const n=5+ri;R.push(`<row r="${n}">${C.map((c,i)=>{const v=r[c.k];return c.f==="t"?cell(i,n,v,2):cell(i,n,v==null?null:(c.f==="dt"?Math.round(v/864e5)+25569:Math.round(v*1e6)/1e6),sty[c.f],"n")}).join("")}</row>`)});
+    const n=5+d.rows.length,T=d.tot;
+    const tv={ent:T.ent,sai:T.sai,tot12:T.tot12,val12:T.val12,saldo:T.saldo,valor:T.valor,qvenc:T.qvenc};
+    R.push(`<row r="${n}">${C.map((c,i)=>i===0?cell(0,n,"TOTAL",10):tv[c.k]!=null?cell(i,n,Math.round(tv[c.k]*100)/100,c.f==="r"?11:12,"n"):cell(i,n,null,10)).join("")}</row>`);
+    const last=xcol(C.length-1);
+    return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${si===0?' tabSelected="1"':""}><pane xSplit="3" ySplit="4" topLeftCell="D5" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${C.map((c,i)=>`<col min="${i+1}" max="${i+1}" width="${c.w}" customWidth="1"/>`).join("")}</cols><sheetData>${R.join("")}</sheetData><autoFilter ref="A4:${last}${4+d.rows.length}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`}); 
+  const nomes=D.map(d=>"Consumo médio - "+(d.est==="ceprocamp"?"Ceprocamp":"Central"));
+  zip.file("[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${D.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`);
+  zip.file("_rels/.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  zip.file("xl/workbook.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${nomes.map((n,i)=>`<sheet name="${xe(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets><definedNames>${D.map((d,i)=>`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xe(nomes[i])}'!$A$4:$${xcol(C.length-1)}$${4+d.rows.length}</definedName>`).join("")}</definedNames></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${D.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}<Relationship Id="rId${D.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
+  zip.file("xl/styles.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="4"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="&quot;R$&quot;\\ #,##0.00"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/><numFmt numFmtId="167" formatCode="0.0"/></numFmts><fonts count="4"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><i/><sz val="9"/><color rgb="FF555555"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD8D8D8"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF0F0F0"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBBBBBB"/></left><right style="thin"><color rgb="FFBBBBBB"/></right><top style="thin"><color rgb="FFBBBBBB"/></top><bottom style="thin"><color rgb="FFBBBBBB"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="165" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="3" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+  sheets.forEach((x,i)=>zip.file(`xl/worksheets/sheet${i+1}.xml`,x));
+  return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",compression:"DEFLATE"})
+}
+/* ----- PDF (gerador próprio, A4 paisagem, fonte Helvetica) ----- */
+const HW=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const pw=(s,z,b)=>{let w=0;for(const ch of s){let c=ch.charCodeAt(0);if(c>126||c<32){c=(ch.normalize("NFD")[0]||"?").charCodeAt(0);if(c>126||c<32)c=63}w+=HW[c-32]}return w*z/1000*(b?1.06:1)};
+const plat=s=>String(s).replace(/[–—]/g,"-").replace(/…/g,"...").replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/[^ -ÿ]/g,"?");
+const pesc=s=>plat(s).replace(/[\\()]/g,"\\$&");
+function pfit(s,z,w,b){s=plat(s);if(pw(s,z,b)<=w)return s;while(s.length>1&&pw(s+"…",z,b)>w)s=s.slice(0,-1);return s.replace(/\s+$/,"")+"..."}
+function rRelPdf(D,tit,mes3,geradoEm){
+  const C=rRelCols(mes3),W=842,H=595,M=22,Z=6.4,RH=10.6;
+  const wcol=[34,40,176,34,34,40,38,38,48,38,50,42,36,38,38]; // soma ≈ 726 (+ margens)
+  const tw=wcol.reduce((a,b)=>a+b,0),sc=(W-2*M)/tw,cw=wcol.map(w=>w*sc);
+  const pages=[];let cur=null;
+  const T=(x,y,s,z,b,al,w)=>{s=plat(s);let xx=x;if(al==="r")xx=x+w-pw(s,z,b);else if(al==="c")xx=x+(w-pw(s,z,b))/2;return`BT /F${b?2:1} ${z} Tf ${xx.toFixed(2)} ${y.toFixed(2)} Td (${pesc(s)}) Tj ET\n`};
+  const rect=(x,y,w,h,g)=>`${g} g ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f 0 g\n`;
+  const alin=c=>c.f==="t"?"l":c.f==="dt"?"c":"r";
+  const cab=(y0)=>{ // cabeçalho da tabela (altura 28)
+    let o=rect(M,y0-28,W-2*M,28,0.85);let x=M;
+    C.forEach((c,i)=>{const w=cw[i],ws=c.p.split(" ");const L=[];let l="";for(const p of ws){if(pw(l?l+" "+p:p,5.6,true)<=w-3)l=l?l+" "+p:p;else{if(l)L.push(l);l=p}}if(l)L.push(l);
+      const n=L.length,top=y0-14+(n*6.2)/2-5.2;L.slice(0,4).forEach((t,k)=>{o+=T(x,top-k*6.2,t,5.6,true,"c",w)});x+=w});
+    return o};
+  const nova=(d,idx)=>{cur={s:"",y:0};pages.push(cur);
+    cur.s+=T(M,H-M-8,`${RNOMEST[d.est]} — Consumo Médio Mensal`,12,true);
+    cur.s+=T(M,H-M-20,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""}  ·  Posição de estoque em ${rBr(d.ate)}  ·  Gerado em ${geradoEm}`,6.8,false);
+    cur.s+=cab(H-M-26);cur.y=H-M-26-28};
+  D.forEach(d=>{
+    nova(d);let k=0;
+    const linha=(r,tot)=>{ if(cur.y-RH<M+14){nova(d)}
+      const y=cur.y-RH;if(tot)cur.s+=rect(M,y,W-2*M,RH,0.92);else if(k%2)cur.s+=rect(M,y,W-2*M,RH,0.965);
+      let x=M;C.forEach((c,i)=>{const w=cw[i];let t=tot?(i===0?"TOTAL":(tot[c.k]!=null?rRelTxt(tot,c):"")):rRelTxt(r,c);
+        if(t!==""){if(c.f==="t")t=pfit(t,Z,w-3,tot);cur.s+=T(x+(alin(c)==="l"?1.5:0),y+3,t,Z,!!tot,alin(c),w-(alin(c)==="l"?0:2.5))}x+=w});
+      cur.y=y;k++};
+    d.rows.forEach(r=>linha(r));
+    linha(null,{ent:d.tot.ent,sai:d.tot.sai,tot12:d.tot.tot12,val12:d.tot.val12,saldo:d.tot.saldo,valor:d.tot.valor,qvenc:d.tot.qvenc});
+    if(!d.rows.length)cur.s+=T(M,cur.y-14,"Sem movimentação ou saldo neste almoxarifado no mês de referência.",8,false);
+  });
+  const n=pages.length;pages.forEach((p,i)=>{p.s+=T(M,10,"Sistemas do Almoxarifado — FUMEC",6,false);p.s+=T(W-M-60,10,`Página ${i+1} de ${n}`,6,false,"r",60)});
+  // monta o arquivo
+  const obj=[];const add=s=>{obj.push(s);return obj.length};
+  add("<< /Type /Catalog /Pages 2 0 R >>");add(""); // 2 = pages (preenchido depois)
+  const f1=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),f2=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  const kids=[];
+  pages.forEach(p=>{const c=add(`<< /Length ${p.s.length} >>\nstream\n${p.s}endstream`);kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${c} 0 R >>`))});
+  obj[1]=`<< /Type /Pages /Count ${kids.length} /Kids [${kids.map(k=>k+" 0 R").join(" ")}] >>`;
+  let out="%PDF-1.4\n";const off=[];obj.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+  const xr=out.length;out+=`xref\n0 ${obj.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<< /Size ${obj.length+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const b=new Uint8Array(out.length);for(let i=0;i<out.length;i++)b[i]=out.charCodeAt(i)&255;
+  return new Blob([b],{type:"application/pdf"})
+}
+function rRelBaixar(blob,nome){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+async function rRelGerar(fmt){
+  const mes=rEl("rrelmes").value,ae=rEl("rrelest").value;if(!mes)return toast("Escolha o mês de referência.",6000);
+  const [y,m]=mes.split("-").map(Number),mesIni=Date.UTC(y,m-1,1),tit=`${R_MESES[m-1]}/${y}`,mes3=`${R_MES3[m-1]}/${y}`;
+  const ests=(ae==="todos"?Object.keys(REL.cov):[ae]).filter(e=>REL.cov[e]);
+  const D=ests.map(e=>rRelDados(e,mesIni)).filter(Boolean),ok=D.filter(d=>!d.vazio);
+  if(!ok.length)return toast("Não há dados importados para o mês escolhido.",8000);
+  const agora=new Date().toLocaleString("pt-BR"),stamp=`${y}-${String(m).padStart(2,"0")}`;
+  const sufixo=ae==="todos"?"":"-"+ae;
+  try{
+    if(fmt==="xlsx")rRelBaixar(await rRelXlsx(ok,tit,mes3,agora),`consumo-medio-mensal-${stamp}${sufixo}.xlsx`);
+    else rRelBaixar(rRelPdf(ok,tit,mes3,agora),`consumo-medio-mensal-${stamp}${sufixo}.pdf`);
+    const sem=D.filter(d=>d.vazio).map(d=>RNOMEST[d.est]);
+    toast(`Relatório gerado (${ok.map(d=>RNOMEST[d.est]+": "+d.rows.length+" itens").join(" · ")}).${sem.length?" Sem dados no mês: "+sem.join(", ")+".":""}`,9000);
+    try{logAlt("relatorio_exportado",`Consumo médio mensal ${tit} (${fmt.toUpperCase()})`)}catch(_){}
+  }catch(e){toast("Falha ao gerar o relatório: "+(e.message||e),10000)}
+}
+function rRelAbrir(){
+  const per=rPeriodoAtual();if(!per)return toast("Importe os dados do relatório primeiro.",6000);
+  const d=new Date(per.ate);rEl("rrelmes").value=d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0");
+  rEl("rrelest").value=RS.est==="todos"?"todos":RS.est;rEl("rrelm").classList.add("on")
+}
+
 /* ---------- aba: Unificação de itens ---------- */
 const rIgn=()=>{try{return new Set(JSON.parse(localStorage.getItem("r_unif_ign")||"[]"))}catch(e){return new Set()}};
 function rAbaUnif(X){
@@ -1147,6 +1276,7 @@ async function relEnter(force){
   rEl("rimpc").onclick=()=>{RIMP=null;rEl("rimpm").classList.remove("on")};
   rEl("rimpok").onclick=rGravarImport;
   rEl("rimpb").addEventListener("input",e=>{const i=e.target.dataset.i;if(i!=null&&RIMP)RIMP[i][e.target.dataset.k]=e.target.value});
+  rEl("rrel").onclick=rRelAbrir;rEl("rrelx").onclick=()=>rRelGerar("xlsx");rEl("rrelp").onclick=()=>rRelGerar("pdf");rEl("rrelc").onclick=()=>rEl("rrelm").classList.remove("on");
   rEl("rexp").onclick=rCsv;rEl("rref").onclick=()=>relEnter(true);
   rEl("rprint").onclick=()=>{document.body.classList.add("rprint");setTimeout(()=>{window.print();document.body.classList.remove("rprint")},50)};
   rEl("rtabs").onclick=e=>{const tb=e.target.closest("button[data-a]");if(!tb)return;RS.aba=tb.dataset.a;rRender()};
@@ -1534,7 +1664,7 @@ async function registrarAcao(acao,detalhe,cat){
   return error||null;
 }
 let alRows=[],alResumo=false;
-const ACAON={separacao_concluida:"✔ Separação concluída",importacao_req:"📋 Importou requisições",unificacao_itens:"🔗 Alterou unificação de itens",backup_sistema:"💾 Gerou backup do sistema",backup_restaurado:"♻ Restaurou backup",acesso_admin:"🔐 Alterou acesso de administrador",importacao_consumo:"📊 Importou consumo (relatório)",importacao_validades:"📅 Importou validades (relatório)",apagar_todos:"⚠ Apagou todos os itens",limpar_log:"🧹 Limpou o histórico do log",
+const ACAON={relatorio_exportado:"📊 Exportou relatório de consumo",separacao_concluida:"✔ Separação concluída",importacao_req:"📋 Importou requisições",unificacao_itens:"🔗 Alterou unificação de itens",backup_sistema:"💾 Gerou backup do sistema",backup_restaurado:"♻ Restaurou backup",acesso_admin:"🔐 Alterou acesso de administrador",importacao_consumo:"📊 Importou consumo (relatório)",importacao_validades:"📅 Importou validades (relatório)",apagar_todos:"⚠ Apagou todos os itens",limpar_log:"🧹 Limpou o histórico do log",
   item_ativado:"✅ Ativou item",item_desativado:"⛔ Desativou item",item_editado:"✏️ Editou item",item_quantidade:"🔢 Alterou quantidade",item_indisponivel:"🚫 Marcou item como indisponível",item_imagem:"🖼 Alterou imagem do item",item_excluido:"🗑 Excluiu item",
   importacao_planilha:"⬆ Importou planilha",importacao_imagens:"🖼 Importou imagens",importacao_enderecos:"📍 Importou endereços",
   endereco_editado:"📍 Editou endereços do item",endereco_incluido:"📍 Incluiu endereço",endereco_removido:"📍 Removeu endereço"};

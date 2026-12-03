@@ -438,10 +438,17 @@ function rAgrupar(saldos,movs,uni){
     o.key=o.words.length?o.un2+"|"+o.nums.join(",")+"|"+o.words.join(" "):"";
     if(!o.key||sep.has(o.cod))return;const f=byKey.get(o.key);if(f)join(f,o.cod);else byKey.set(o.key,o.cod)});
   for(const [c,g] of man)if(info.has(c)&&info.has(g))join(c,g);
+  // vínculo por transformação: baixa total de um código (Saída-Transformação) e entrada idêntica em outro (Entrada-Transformação) no mesmo dia, com mesma quantidade e valor = mesmo item cadastrado em duplicidade
+  {const so=new Map(),en=new Map(),kk=(m,q,v)=>m.estoque+"|"+m.data+"|"+(+q).toFixed(3)+"|"+(+v).toFixed(2);
+   for(const m of movs){const t=norm(m.detalhe||"");if(!t.includes("transforma"))continue;const qs=+m.qt_saida||0,qe=+m.qt_entrada||0;
+     if(qs>0){const k=kk(m,qs,m.vl_saida||0);(so.get(k)||so.set(k,[]).get(k)).push(String(m.codigo))}
+     else if(qe>0){const k=kk(m,qe,m.vl_entrada||0);(en.get(k)||en.set(k,[]).get(k)).push(String(m.codigo))}}
+   so.forEach((a,k)=>{const b=en.get(k);if(!b)return;const A=[...new Set(a)],B=[...new Set(b)];
+     if(a.length===1&&b.length===1&&A[0]!==B[0]&&!sep.has(A[0])&&!sep.has(B[0])&&info.has(A[0])&&info.has(B[0]))join(A[0],B[0])})}
   const comp=new Map();info.forEach((o,c)=>{const r=find(c);if(!comp.has(r))comp.set(r,[]);comp.get(r).push(o)});
   const canon=new Map(),grupos=[],reps=[];
   for(const L of comp.values()){
-    L.sort((a,b)=>(b.last-a.last)||(+b.cod-+a.cod)||(b.cod<a.cod?-1:1));
+    L.sort((a,b)=>(+b.cod-+a.cod)||(b.last-a.last)||(b.cod<a.cod?-1:1)); // código representante = cadastro mais recente (maior código)
     const rep=L[0];reps.push(rep);
     if(L.length>1){grupos.push({canon:rep.cod,cods:L,desc:rep.desc,un:rep.un});L.forEach(o=>canon.set(o.cod,rep.cod))}
   }
@@ -936,7 +943,7 @@ function rRelDados(est,mesIni){
   for(const P of REL.prods.values()){if(P.est!==est)continue;
     if(!(P.qi>0)&&!(P.qf>0)&&P.movs.every(m=>m.adj))continue; // item que este almoxarifado nunca estocou (só aparece por reatribuição)
     const x=rCalc(P,de12,ate,J),m=rCalc(P,mesIni,ate,J).per,vv=val.get(P.cod);
-    const r={cod:P.cod,fmt:String(P.cod),desc:P.desc,ent:m.compraQ,sai:m.liqQ,tot12:x.a12.liqQ,med12:x.a12.mQ,med3:x.a3.mQ,val12:x.a12.liqV,saldo:x.saldo,valor:x.valor,venc:vv?vv.d:null,qvenc:vv?vv.q:0,aut12:x.a12.mQ>0?x.saldo/x.a12.mQ:null,aut3:x.a3.mQ>0?x.saldo/x.a3.mQ:null,bruto:x.a12.saiQ,dev:(x.a12.devQ||0)+(x.a12.estQ||0)};
+    const r={cod:P.cod,fmt:String(P.cod),desc:P.desc,alt:P.alt||"",ent:m.compraQ,sai:m.liqQ,tot12:x.a12.liqQ,med12:x.a12.mQ,med3:x.a3.mQ,val12:x.a12.liqV,saldo:x.saldo,valor:x.valor,venc:vv?vv.d:null,qvenc:vv?vv.q:0,aut12:x.a12.mQ>0?x.saldo/x.a12.mQ:null,aut3:x.a3.mQ>0?x.saldo/x.a3.mQ:null,bruto:x.a12.saiQ,dev:(x.a12.devQ||0)+(x.a12.estQ||0)};
     r.alerta=r.dev>0&&r.dev>=r.bruto?"REVISAR":"";
     const mc=new Set();for(const m of P.movs)if(m.tipo==="compra"&&m.qe>0&&m.t>rAddM(ate,-24)&&m.t<=ate){const dd=new Date(m.t);mc.add(dd.getUTCFullYear()*12+dd.getUTCMonth())}
     r.perfil=mc.size>=3?"Recorrente":"Anual/sazonal";const cob=mc.size>=3?CR:CA;
@@ -949,7 +956,7 @@ function rRelDados(est,mesIni){
   return{est,rows,ate,parcial:ate<fimMes,curto:cv.ini>de12,ini:cv.ini,tot:{vsug:S("vsug"),bruto:S("bruto"),dev:S("dev"),ent:S("ent"),sai:S("sai"),tot12:S("tot12"),val12:S("val12"),saldo:S("saldo"),valor:S("valor"),qvenc:S("qvenc")}}
 }
 const rRelCols=(mes3)=>[
- {k:"cod",t:"Código do Produto",p:"Código",w:9.5,f:"t"},{k:"desc",t:"Descrição do Produto",p:"Descrição do produto",w:62,f:"t"},
+ {k:"cod",t:"Código do Produto",p:"Código",w:9.5,f:"t"},{k:"desc",t:"Descrição do Produto",p:"Descrição do produto",w:62,f:"t"},{k:"alt",t:"Códigos Unificados (cadastros anteriores do mesmo item)",p:"Códigos unificados",w:20,f:"t"},
  {k:"ent",t:`Quantidade Entradas (${mes3})`,p:`Entradas (${mes3})`,w:15,f:"i"},{k:"sai",t:`Quantidade Saídas (${mes3})`,p:`Saídas (${mes3})`,w:15,f:"i"},
  {k:"tot12",t:"Consumo Total no Período (12 meses)",p:"Consumo total 12 meses",w:15,f:"i"},{k:"med12",t:"Consumo Médio Últimos 12 meses",p:"Consumo médio 12 meses",w:13,f:"d"},{k:"med3",t:"Consumo Médio Últimos 3 meses",p:"Consumo médio 3 meses",w:13,f:"d"},
  {k:"val12",t:"Valor Total Consumido no Período (12 meses)",p:"Valor consumido 12 meses",w:17,f:"r"},{k:"saldo",t:"Saldo Estoque",p:"Saldo estoque",w:11,f:"i"},{k:"valor",t:"Valor Estoque",p:"Valor estoque",w:14,f:"r"},
@@ -994,7 +1001,7 @@ const pesc=s=>plat(s).replace(/[\\()]/g,"\\$&");
 function pfit(s,z,w,b){s=plat(s);if(pw(s,z,b)<=w)return s;while(s.length>1&&pw(s+"…",z,b)>w)s=s.slice(0,-1);return s.replace(/\s+$/,"")+"..."}
 function rRelPdf(D,tit,mes3,geradoEm){
   const C=rRelCols(mes3),W=842,H=595,M=22,Z=5.8,RH=10.4;
-  const wcol=[30,140,28,28,34,32,32,42,32,44,36,30,40,40,30,32,30,34,36,40,64]; // soma ≈ 726 (+ margens)
+  const wcol=[30,128,30,28,28,34,32,32,42,32,44,36,30,40,40,30,32,30,34,36,40,64]; // soma ≈ 726 (+ margens)
   const tw=wcol.reduce((a,b)=>a+b,0),sc=(W-2*M)/tw,cw=wcol.map(w=>w*sc);
   const pages=[];let cur=null;
   const T=(x,y,s,z,b,al,w)=>{s=plat(s);let xx=x;if(al==="r")xx=x+w-pw(s,z,b);else if(al==="c")xx=x+(w-pw(s,z,b))/2;return`BT /F${b?2:1} ${z} Tf ${xx.toFixed(2)} ${y.toFixed(2)} Td (${pesc(s)}) Tj ET\n`};

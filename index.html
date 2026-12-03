@@ -835,6 +835,12 @@ function rAudit(X){
   out.sort((a,b)=>b.m.vs-a.m.vs);
   return`<div class="rl-card"><h3>Auditoria de movimentações atípicas <span class="sub">(saída de um único dia muito acima do padrão histórico do item: &gt; 3 desvios-padrão e ≥ 2× a média, itens com ≥ 8 saídas)</span></h3><div class="sub" style="margin-bottom:8px"><b>${rN(out.length)}</b> ocorrência(s) no período de ${rBr(per.de)} a ${rBr(per.ate)}.</div><div class="rl-tbl"><table class="rl-t"><thead><tr><th>Data</th><th>Almox.</th><th>Código</th><th>Item</th><th class="n">Quantidade</th><th class="n">Média por saída</th><th class="n">Múltiplo da média</th><th class="n">Valor</th><th>Tipo</th></tr></thead><tbody>${out.slice(0,60).map(o=>`<tr><td>${rBr(o.m.t)}</td><td>${o.c.P.est==="central"?"Central":"Ceprocamp"}</td><td>${esc(o.c.P.cod)}</td><td>${esc(o.c.P.desc)}</td><td class="n"><b>${rN(o.m.qs)}</b></td><td class="n">${rN(o.mu,1)}</td><td class="n"><span class="rtag no">${rN(o.x,1)}×</span></td><td class="n">${rBRL(o.m.vs)}</td><td>${esc(o.m.d||"Saída")}</td></tr>`).join("")||'<tr><td colspan="9" class="sub">Nenhuma movimentação atípica encontrada.</td></tr>'}</tbody></table></div><div class="sub" style="margin-top:6px">Confira se foram entregas para eventos, início de semestre ou erro de digitação na requisição.</div></div>`;
 }
+function rAvisoPeriodo(per){
+  const ests=(RS.est==="todos"?Object.keys(REL.cov):[RS.est]).filter(e=>REL.cov[e]),out=[];
+  for(const e of ests){const c=REL.cov[e];if(per.de<c.ini||per.ate>c.fim){const m=Math.max(1,Math.round((c.fim-c.ini)/(30.4375*864e5)));out.push(`${RNOMEST[e]}: dados de ${rBr(c.ini)} a ${rBr(c.fim)} (${m} ${m===1?"mês":"meses"})`)}}
+  if(!out.length)return"";
+  return`<div style="background:#fff3cd;border:1px solid #e0b84d;color:#6b4e00;border-radius:8px;padding:8px 12px;margin:0 0 8px;font-size:13px">⚠ <b>O período selecionado (${rBr(per.de)} a ${rBr(per.ate)}) é maior que o coberto pelos dados importados.</b> ${out.join(" · ")}. Os valores consideram apenas o que foi importado e as médias mensais podem ficar subestimadas. Importe uma planilha com período maior ou reduza o filtro.</div>`
+}
 function rRender(){
   const box=rEl("rbody");
   if(!REL||!REL.cargas.length){
@@ -848,7 +854,7 @@ function rRender(){
   rSetaPresets(per);rEl("rde").value=rIso(per.de);rEl("rate").value=rIso(per.ate);
   document.querySelectorAll("#rest button").forEach(b=>b.classList.toggle("on",b.dataset.e===RS.est));
   rEl("rtabs").innerHTML=rAbas().map(a=>`<button data-a="${a[0]}" class="${RS.aba===a[0]?"on":""}">${a[1]}</button>`).join("");
-  rEl("rcov").innerHTML="📅 Dados importados — "+rCobertura()+`. Posição de estoque em <b>${rBr(per.ate)}</b>.`+(REL.U&&REL.U.grupos.length?` · 🔗 ${RS.unif!==false?`${rN(REL.U.grupos.reduce((a,g)=>a+g.cods.length,0))} códigos unificados em ${rN(REL.U.grupos.length)} itens`:"unificação de itens desligada"} (<a href="#" id="runlk">ver</a>)`:"");const lk=rEl("runlk");if(lk)lk.onclick=e=>{e.preventDefault();RS.aba="unif";rRender()};
+  rEl("rcov").innerHTML=rAvisoPeriodo(per)+"📅 Dados importados — "+rCobertura()+`. Posição de estoque em <b>${rBr(per.ate)}</b>.`+(REL.U&&REL.U.grupos.length?` · 🔗 ${RS.unif!==false?`${rN(REL.U.grupos.reduce((a,g)=>a+g.cods.length,0))} códigos unificados em ${rN(REL.U.grupos.length)} itens`:"unificação de itens desligada"} (<a href="#" id="runlk">ver</a>)`:"");const lk=rEl("runlk");if(lk)lk.onclick=e=>{e.preventDefault();RS.aba="unif";rRender()};
   rABC(all);
   X.allHist=all;
   const A=rAgg(all),V=rVenc(all);let h="";
@@ -940,7 +946,7 @@ function rRelDados(est,mesIni){
     if(r.ent||r.sai||r.tot12||r.bruto||r.dev||r.saldo>0||r.qvenc)rows.push(r)}
   rows.sort((a,b)=>(+a.cod-+b.cod)||(a.cod<b.cod?-1:1));
   const S=k=>rows.reduce((s,r)=>s+(r[k]||0),0);
-  return{est,rows,ate,parcial:ate<fimMes,tot:{vsug:S("vsug"),bruto:S("bruto"),dev:S("dev"),ent:S("ent"),sai:S("sai"),tot12:S("tot12"),val12:S("val12"),saldo:S("saldo"),valor:S("valor"),qvenc:S("qvenc")}}
+  return{est,rows,ate,parcial:ate<fimMes,curto:cv.ini>de12,ini:cv.ini,tot:{vsug:S("vsug"),bruto:S("bruto"),dev:S("dev"),ent:S("ent"),sai:S("sai"),tot12:S("tot12"),val12:S("val12"),saldo:S("saldo"),valor:S("valor"),qvenc:S("qvenc")}}
 }
 const rRelCols=(mes3)=>[
  {k:"cod",t:"Código do Produto",p:"Código",w:9.5,f:"t"},{k:"fmt",t:"Código Formatado",p:"Cód. formatado",w:11,f:"t"},{k:"desc",t:"Descrição do Produto",p:"Descrição do produto",w:62,f:"t"},
@@ -963,7 +969,7 @@ async function rRelXlsx(D,tit,mes3,geradoEm){
   const sheets=D.map((d,si)=>{
     const R=[];const cell=(c,r,v,s,tp)=>v==null||v===""?`<c r="${xcol(c)}${r}" s="${s}"/>`:tp==="n"?`<c r="${xcol(c)}${r}" s="${s}"><v>${v}</v></c>`:`<c r="${xcol(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
     R.push(`<row r="1" ht="22" customHeight="1">${cell(0,1,`${RNOMEST[d.est]} — Consumo Médio Mensal`,8)}</row>`);
-    R.push(`<row r="2">${cell(0,2,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""} · Posição de estoque em ${rBr(d.ate)} · Janelas de 12 e 3 meses encerradas na data · Reposição: prazo de entrega ${rEl("rrelpz").value} m, cobertura ${rEl("rrelcr").value} m (recorrentes) e ${rEl("rrelca").value} m (anuais/sazonais) · Gerado em ${geradoEm}${RS.corr!==false?" · Consumo REATRIBUÍDO ao almoxarifado correto da unidade":" · Consumo físico (como saiu de cada almoxarifado), líquido de estornos e devoluções"}`,9)}</row>`);
+    R.push(`<row r="2">${cell(0,2,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""}${d.curto?" · ATENÇÃO: os dados importados começam em "+rBr(d.ini)+", menos que 12 meses; médias de 12 meses subestimadas":""} · Posição de estoque em ${rBr(d.ate)} · Janelas de 12 e 3 meses encerradas na data · Reposição: prazo de entrega ${rEl("rrelpz").value} m, cobertura ${rEl("rrelcr").value} m (recorrentes) e ${rEl("rrelca").value} m (anuais/sazonais) · Gerado em ${geradoEm}${RS.corr!==false?" · Consumo REATRIBUÍDO ao almoxarifado correto da unidade":" · Consumo físico (como saiu de cada almoxarifado), líquido de estornos e devoluções"}`,9)}</row>`);
     R.push(`<row r="4" ht="54" customHeight="1">${C.map((c,i)=>cell(i,4,c.t,1)).join("")}</row>`);
     d.rows.forEach((r,ri)=>{const n=5+ri;R.push(`<row r="${n}">${C.map((c,i)=>{const v=r[c.k];if(c.f==="a"&&v==null)return cell(i,n,"SEM MOVIMENTAÇÃO",2);return c.f==="t"?cell(i,n,v,2):cell(i,n,v==null?null:(c.f==="dt"?Math.round(v/864e5)+25569:Math.round(v*1e6)/1e6),sty[c.f],"n")}).join("")}</row>`)});
     const n=5+d.rows.length,T=d.tot;
@@ -1041,7 +1047,7 @@ async function rRelGerar(fmt){
     if(fmt==="xlsx")rRelBaixar(await rRelXlsx(ok,tit,mes3,agora),`consumo-medio-mensal-${stamp}${sufixo}.xlsx`);
     else rRelBaixar(rRelPdf(ok,tit,mes3,agora),`consumo-medio-mensal-${stamp}${sufixo}.pdf`);
     const sem=D.filter(d=>d.vazio).map(d=>RNOMEST[d.est]);
-    toast(`Relatório gerado (${ok.map(d=>RNOMEST[d.est]+": "+d.rows.length+" itens").join(" · ")}).${sem.length?" Sem dados no mês: "+sem.join(", ")+".":""}`,9000);
+    toast(`Relatório gerado (${ok.map(d=>RNOMEST[d.est]+": "+d.rows.length+" itens").join(" · ")}).${ok.some(d=>d.curto)?" ⚠ Dados cobrem menos de 12 meses em "+ok.filter(d=>d.curto).map(d=>RNOMEST[d.est]).join(", ")+": as médias de 12 meses ficam subestimadas.":""}${sem.length?" Sem dados no mês: "+sem.join(", ")+".":""}`,9000);
     try{logAlt("relatorio_exportado",`Consumo médio mensal ${tit} (${fmt.toUpperCase()}, consumo ${novo?"reatribuído":"físico"})`)}catch(_){}
   }catch(e){toast("Falha ao gerar o relatório: "+(e.message||e),10000)}
   finally{if(RS.corr!==corrAnt){RS.corr=corrAnt;rMontar()}}
@@ -1210,8 +1216,18 @@ async function rImportar(files){
     toast("");$("#toast").style.display="none";
     RIMP=grupos.map(g=>{const mn=g.min??Date.now(),mx=g.max??mn;return{g,ini:rIso(rIniMes(mn)),fim:rIso(rFimMes(mx))}});
     rEl("rimpb").innerHTML=RIMP.map((x,i)=>{const g=x.g,n=g.snaps.size;return`<div class="rl-imp"><b>${esc(RNOMEST[g.est])}</b> <span class="sub">— ${esc(g.arquivo)}</span><div class="sub">${n} produto(s) · ${g.movs.size} movimentação(ões) · datas de ${g.min?rBr(g.min):"—"} a ${g.max?rBr(g.max):"—"}</div><div class="rl-per"><label>Período da planilha: de <input type="date" data-i="${i}" data-k="ini" value="${x.ini}"></label><label>até <input type="date" data-i="${i}" data-k="fim" value="${x.fim}"></label></div></div>`}).join("");
+    rEl("rimpb").querySelectorAll(".rl-imp").forEach((d,i)=>{const a=document.createElement("div");a.className="sub";a.dataset.av=i;a.style.cssText="margin-top:6px;padding:6px 8px;border-radius:6px";d.appendChild(a)});rAvisoImp();
     rEl("rimpm").classList.add("on");
   }catch(e){toast("Erro ao ler a planilha: "+(e.message||e),15000)}
+}
+function rAvisoImp(){
+  if(!RIMP)return;
+  RIMP.forEach((x,i)=>{const el=document.querySelector(`#rimpb [data-av="${i}"]`);if(!el)return;
+    const cv=REL&&REL.cov?REL.cov[x.g.est]:null,a=rMs(x.ini),b=rMs(x.fim);
+    if(!cv){el.style.background="#eef6ff";el.innerHTML="Primeira carga deste almoxarifado.";return}
+    const menor=a>cv.ini||b<cv.fim,per=`${rBr(a)} a ${rBr(b)}`,ant=`${rBr(cv.ini)} a ${rBr(cv.fim)}`;
+    el.style.background=menor?"#fdecea":"#fff6e0";
+    el.innerHTML=menor?`⚠ <b>O período desta planilha (${per}) é menor que o já carregado (${ant}).</b> Ao confirmar, <b>todos os dados anteriores</b> do ${esc(RNOMEST[x.g.est])} serão <b>apagados e substituídos</b> por esta planilha.`:`ℹ Os dados anteriores do ${esc(RNOMEST[x.g.est])} (${ant}) serão <b>substituídos</b> por esta planilha (${per}).`})
 }
 async function rGravarImport(){
   const itens=RIMP;RIMP=null;rEl("rimpm").classList.remove("on");
@@ -1222,9 +1238,13 @@ async function rGravarImport(){
     itens.sort((x,y)=>x.fim.localeCompare(y.fim));
     const maxFim={};for(const c of REL?REL.cargas:[]){if(!maxFim[c.estoque]||c.periodo_fim>maxFim[c.estoque])maxFim[c.estoque]=c.periodo_fim}
     const resumo=[];
+    const limpos=new Set();
     for(const x of itens){const g=x.g,k=g.est;
       toast(`Gravando ${RNOMEST[k]}…`,120000);
-      let r=await sb.from("consumo_mov").delete().eq("estoque",k).gte("data",x.ini).lte("data",x.fim);if(r.error)throw r.error;
+      let r;
+      if(!limpos.has(k)){ // a importação substitui por completo os dados anteriores do almoxarifado
+        for(const t of ["consumo_mov","consumo_saldos","consumo_cargas"]){r=await sb.from(t).delete().eq("estoque",k);if(r.error)throw r.error}
+        limpos.add(k);maxFim[k]=undefined}
       const movs=[...g.movs.values()].map(m=>({...m,estoque:k}));
       for(let i=0;i<movs.length;i+=500){r=await sb.from("consumo_mov").insert(movs.slice(i,i+500));if(r.error)throw r.error}
       const maisNovo=!maxFim[k]||x.fim>=maxFim[k];
@@ -1292,7 +1312,7 @@ async function relEnter(force){
   rEl("rvalfile").onchange=e=>{const f=[...e.target.files];e.target.value="";if(f.length)rImportarVal(f)};
   rEl("rimpc").onclick=()=>{RIMP=null;rEl("rimpm").classList.remove("on")};
   rEl("rimpok").onclick=rGravarImport;
-  rEl("rimpb").addEventListener("input",e=>{const i=e.target.dataset.i;if(i!=null&&RIMP)RIMP[i][e.target.dataset.k]=e.target.value});
+  rEl("rimpb").addEventListener("input",e=>{const i=e.target.dataset.i;if(i!=null&&RIMP){RIMP[i][e.target.dataset.k]=e.target.value;rAvisoImp()}});
   rEl("rrel").onclick=rRelAbrir;rEl("rrelx").onclick=()=>rRelGerar("xlsx");rEl("rrelp").onclick=()=>rRelGerar("pdf");rEl("rrelc").onclick=()=>rEl("rrelm").classList.remove("on");
   rEl("rexp").onclick=rCsv;rEl("rref").onclick=()=>relEnter(true);
   rEl("rprint").onclick=()=>{document.body.classList.add("rprint");setTimeout(()=>{window.print();document.body.classList.remove("rprint")},50)};

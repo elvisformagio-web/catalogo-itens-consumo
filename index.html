@@ -239,6 +239,8 @@ header #home,header #logbtn,header #pvbtn{background:transparent;color:#fff;bord
   <label class="sub" style="display:grid;gap:4px">Mês de referência<input type="month" id="rrelmes"></label>
   <label class="sub" style="display:grid;gap:4px">Almoxarifado<select id="rrelest"><option value="todos">Todos (uma aba/seção por almoxarifado)</option><option value="central">Almoxarifado Central</option><option value="ceprocamp">Almoxarifado Ceprocamp</option></select></label>
   <label class="sub" style="display:grid;gap:4px">Consumo considerado<select id="rrelcons"><option value="fisico">Físico — como saiu de cada almoxarifado, líquido de estornos (recomendado para reposição)</option><option value="reatrib">Reatribuído — pedidos de unidades Ceprocamp ao Ceprocamp, demais ao Central</option></select></label>
+  <div class="sub" style="margin:2px 0"><b>Sugestão de reposição</b> = consumo médio 12m × (cobertura + prazo de entrega) − saldo.</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><label class="sub" style="display:grid;gap:4px">Prazo licitação → entrega (meses)<input type="number" id="rrelpz" min="0" step="0.5" value="3"></label><label class="sub" style="display:grid;gap:4px">Cobertura recorrentes (meses)<input type="number" id="rrelcr" min="0" step="1" value="6"></label><label class="sub" style="display:grid;gap:4px">Cobertura anuais/sazonais (meses)<input type="number" id="rrelca" min="0" step="1" value="12"></label></div>
   <div class="row"><button id="rrelx" class="pri">⬇ Excel (.xlsx)</button><button id="rrelp" class="pri">⬇ PDF</button><button id="rrelc">Fechar</button></div></div></div>
 <div class="ovl" id="rimpm"><div class="mod" style="max-width:640px;max-height:90vh;overflow:auto"><b>Importar movimentações</b>
   <div class="sub" style="margin-bottom:6px">Origem: relatório do SIM <b>06.04.99.02.03 Movimentação Detalhada - Período</b>.</div>
@@ -917,7 +919,8 @@ function rTabela(vis,per){
 /* ---------- Relatório de Consumo Médio Mensal (Excel e PDF) ---------- */
 const R_MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const R_MES3=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
-function rRelDados(est,mesIni){ // mesIni = ms do dia 1 do mês de referência
+function rRelDados(est,mesIni){
+  const PZ=Math.max(0,+rEl("rrelpz").value||0),CR=Math.max(0,+rEl("rrelcr").value||0),CA=Math.max(0,+rEl("rrelca").value||0); // mesIni = ms do dia 1 do mês de referência
   const cv=REL.cov[est];if(!cv)return null;
   const fimMes=Date.UTC(new Date(mesIni).getUTCFullYear(),new Date(mesIni).getUTCMonth()+1,0);
   if(cv.ini>fimMes||cv.fim<mesIni)return{vazio:true,est};
@@ -927,11 +930,17 @@ function rRelDados(est,mesIni){ // mesIni = ms do dia 1 do mês de referência
   for(const P of REL.prods.values()){if(P.est!==est)continue;
     if(!(P.qi>0)&&!(P.qf>0)&&P.movs.every(m=>m.adj))continue; // item que este almoxarifado nunca estocou (só aparece por reatribuição)
     const x=rCalc(P,de12,ate,J),m=rCalc(P,mesIni,ate,J).per,vv=val.get(P.cod);
-    const r={cod:P.cod,fmt:String(P.cod),desc:P.desc,ent:m.compraQ,sai:m.liqQ,tot12:x.a12.liqQ,med12:x.a12.mQ,med3:x.a3.mQ,val12:x.a12.liqV,saldo:x.saldo,valor:x.valor,venc:vv?vv.d:null,qvenc:vv?vv.q:0,aut12:x.a12.mQ>0?x.saldo/x.a12.mQ:null,aut3:x.a3.mQ>0?x.saldo/x.a3.mQ:null};
-    if(r.ent||r.sai||r.tot12||r.saldo>0||r.qvenc)rows.push(r)}
+    const r={cod:P.cod,fmt:String(P.cod),desc:P.desc,ent:m.compraQ,sai:m.liqQ,tot12:x.a12.liqQ,med12:x.a12.mQ,med3:x.a3.mQ,val12:x.a12.liqV,saldo:x.saldo,valor:x.valor,venc:vv?vv.d:null,qvenc:vv?vv.q:0,aut12:x.a12.mQ>0?x.saldo/x.a12.mQ:null,aut3:x.a3.mQ>0?x.saldo/x.a3.mQ:null,bruto:x.a12.saiQ,dev:(x.a12.devQ||0)+(x.a12.estQ||0)};
+    r.alerta=r.dev>0&&r.dev>=r.bruto?"REVISAR":"";
+    const mc=new Set();for(const m of P.movs)if(m.tipo==="compra"&&m.qe>0&&m.t>rAddM(ate,-24)&&m.t<=ate){const dd=new Date(m.t);mc.add(dd.getUTCFullYear()*12+dd.getUTCMonth())}
+    r.perfil=mc.size>=3?"Recorrente":"Anual/sazonal";const cob=mc.size>=3?CR:CA;
+    r.sug=x.a12.mQ>0?Math.max(0,Math.ceil(x.a12.mQ*(cob+PZ)-x.saldo)):0;
+    r.vsug=r.sug*(P.custo||0);
+    r.sit=x.a12.mQ<=0?"Sem consumo":r.aut12!=null&&r.aut12<=PZ?"INICIAR LICITAÇÃO":r.aut12!=null&&r.aut12<=PZ+2?"Atenção":"OK";
+    if(r.ent||r.sai||r.tot12||r.bruto||r.dev||r.saldo>0||r.qvenc)rows.push(r)}
   rows.sort((a,b)=>(+a.cod-+b.cod)||(a.cod<b.cod?-1:1));
   const S=k=>rows.reduce((s,r)=>s+(r[k]||0),0);
-  return{est,rows,ate,parcial:ate<fimMes,tot:{ent:S("ent"),sai:S("sai"),tot12:S("tot12"),val12:S("val12"),saldo:S("saldo"),valor:S("valor"),qvenc:S("qvenc")}}
+  return{est,rows,ate,parcial:ate<fimMes,tot:{vsug:S("vsug"),bruto:S("bruto"),dev:S("dev"),ent:S("ent"),sai:S("sai"),tot12:S("tot12"),val12:S("val12"),saldo:S("saldo"),valor:S("valor"),qvenc:S("qvenc")}}
 }
 const rRelCols=(mes3)=>[
  {k:"cod",t:"Código do Produto",p:"Código",w:9.5,f:"t"},{k:"fmt",t:"Código Formatado",p:"Cód. formatado",w:11,f:"t"},{k:"desc",t:"Descrição do Produto",p:"Descrição do produto",w:62,f:"t"},
@@ -939,7 +948,9 @@ const rRelCols=(mes3)=>[
  {k:"tot12",t:"Consumo Total no Período (12 meses)",p:"Consumo total 12 meses",w:15,f:"i"},{k:"med12",t:"Consumo Médio Últimos 12 meses",p:"Consumo médio 12 meses",w:13,f:"d"},{k:"med3",t:"Consumo Médio Últimos 3 meses",p:"Consumo médio 3 meses",w:13,f:"d"},
  {k:"val12",t:"Valor Total Consumido no Período (12 meses)",p:"Valor consumido 12 meses",w:17,f:"r"},{k:"saldo",t:"Saldo Estoque",p:"Saldo estoque",w:11,f:"i"},{k:"valor",t:"Valor Estoque",p:"Valor estoque",w:14,f:"r"},
  {k:"venc",t:"Vencimento Próximo (6 meses)",p:"Venc. próximo (6 meses)",w:13,f:"dt"},{k:"qvenc",t:"Quantidade a vencer (6 meses)",p:"Qtd. a vencer (6 meses)",w:13,f:"i"},
- {k:"aut12",t:"Autonomia do Estoque em Meses Considerando Últimos 12 meses",p:"Autonomia (meses) 12m",w:17,f:"a"},{k:"aut3",t:"Autonomia do Estoque em Meses Considerando Últimos 3 meses",p:"Autonomia (meses) 3m",w:17,f:"a"}];
+ {k:"aut12",t:"Autonomia do Estoque em Meses Considerando Últimos 12 meses",p:"Autonomia (meses) 12m",w:17,f:"a"},{k:"aut3",t:"Autonomia do Estoque em Meses Considerando Últimos 3 meses",p:"Autonomia (meses) 3m",w:17,f:"a"},
+ {k:"bruto",t:"Saídas Brutas (12 meses)",p:"Saídas brutas 12 meses",w:14,f:"i"},{k:"dev",t:"Devoluções e Estornos (12 meses)",p:"Devoluções/ estornos 12 meses",w:15,f:"i"},{k:"alerta",t:"Alerta (devoluções/estornos ≥ saídas: revisar antes de comprar)",p:"Alerta",w:12,f:"t"},
+ {k:"perfil",t:"Perfil de Compra (recorrente = compras em 3 ou mais meses nos últimos 24 meses)",p:"Perfil",w:13,f:"t"},{k:"sug",t:"Quantidade Sugerida de Compra (média 12m × (cobertura + prazo de entrega) − saldo)",p:"Qtd. sugerida de compra",w:16,f:"i"},{k:"vsug",t:"Valor Estimado da Compra Sugerida",p:"Valor estimado da compra",w:16,f:"r"},{k:"sit",t:"Situação (autonomia 12m ≤ prazo de entrega: iniciar licitação)",p:"Situação",w:18,f:"t"}];
 const rN2=(v,d)=>v==null?"":new Intl.NumberFormat("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d}).format(v);
 function rRelTxt(r,c){const v=r[c.k];if(c.f==="a"&&v==null&&r.cod!=null)return"SEM MOV.";if(v==null||v==="")return"";switch(c.f){case"t":return String(v);case"i":return rN2(Math.round(v*100)/100%1===0?v:v,Math.round(v)===v?0:2);case"d":return rN2(v,2);case"r":return "R$ "+rN2(v,2);case"dt":return rBr(v);case"a":return rN2(v,1)}return String(v)}
 /* ----- Excel (.xlsx escrito direto em XML, com formatação) ----- */
@@ -952,11 +963,11 @@ async function rRelXlsx(D,tit,mes3,geradoEm){
   const sheets=D.map((d,si)=>{
     const R=[];const cell=(c,r,v,s,tp)=>v==null||v===""?`<c r="${xcol(c)}${r}" s="${s}"/>`:tp==="n"?`<c r="${xcol(c)}${r}" s="${s}"><v>${v}</v></c>`:`<c r="${xcol(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
     R.push(`<row r="1" ht="22" customHeight="1">${cell(0,1,`${RNOMEST[d.est]} — Consumo Médio Mensal`,8)}</row>`);
-    R.push(`<row r="2">${cell(0,2,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""} · Posição de estoque em ${rBr(d.ate)} · Janelas de 12 e 3 meses encerradas na data · Gerado em ${geradoEm}${RS.corr!==false?" · Consumo REATRIBUÍDO ao almoxarifado correto da unidade":" · Consumo físico (como saiu de cada almoxarifado), líquido de estornos e devoluções"}`,9)}</row>`);
+    R.push(`<row r="2">${cell(0,2,`Mês de referência: ${tit}${d.parcial?" (parcial, dados até "+rBr(d.ate)+")":""} · Posição de estoque em ${rBr(d.ate)} · Janelas de 12 e 3 meses encerradas na data · Reposição: prazo de entrega ${rEl("rrelpz").value} m, cobertura ${rEl("rrelcr").value} m (recorrentes) e ${rEl("rrelca").value} m (anuais/sazonais) · Gerado em ${geradoEm}${RS.corr!==false?" · Consumo REATRIBUÍDO ao almoxarifado correto da unidade":" · Consumo físico (como saiu de cada almoxarifado), líquido de estornos e devoluções"}`,9)}</row>`);
     R.push(`<row r="4" ht="54" customHeight="1">${C.map((c,i)=>cell(i,4,c.t,1)).join("")}</row>`);
     d.rows.forEach((r,ri)=>{const n=5+ri;R.push(`<row r="${n}">${C.map((c,i)=>{const v=r[c.k];if(c.f==="a"&&v==null)return cell(i,n,"SEM MOVIMENTAÇÃO",2);return c.f==="t"?cell(i,n,v,2):cell(i,n,v==null?null:(c.f==="dt"?Math.round(v/864e5)+25569:Math.round(v*1e6)/1e6),sty[c.f],"n")}).join("")}</row>`)});
     const n=5+d.rows.length,T=d.tot;
-    const tv={ent:T.ent,sai:T.sai,tot12:T.tot12,val12:T.val12,saldo:T.saldo,valor:T.valor,qvenc:T.qvenc};
+    const tv={vsug:T.vsug,bruto:T.bruto,dev:T.dev,ent:T.ent,sai:T.sai,tot12:T.tot12,val12:T.val12,saldo:T.saldo,valor:T.valor,qvenc:T.qvenc};
     R.push(`<row r="${n}">${C.map((c,i)=>i===0?cell(0,n,"TOTAL",10):tv[c.k]!=null?cell(i,n,Math.round(tv[c.k]*100)/100,c.f==="r"?11:12,"n"):cell(i,n,null,10)).join("")}</row>`);
     const last=xcol(C.length-1);
     return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${si===0?' tabSelected="1"':""}><pane xSplit="3" ySplit="4" topLeftCell="D5" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${C.map((c,i)=>`<col min="${i+1}" max="${i+1}" width="${c.w}" customWidth="1"/>`).join("")}</cols><sheetData>${R.join("")}</sheetData><autoFilter ref="A4:${last}${4+d.rows.length}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`}); 
@@ -976,8 +987,8 @@ const plat=s=>String(s).replace(/[–—]/g,"-").replace(/…/g,"...").replace(/
 const pesc=s=>plat(s).replace(/[\\()]/g,"\\$&");
 function pfit(s,z,w,b){s=plat(s);if(pw(s,z,b)<=w)return s;while(s.length>1&&pw(s+"…",z,b)>w)s=s.slice(0,-1);return s.replace(/\s+$/,"")+"..."}
 function rRelPdf(D,tit,mes3,geradoEm){
-  const C=rRelCols(mes3),W=842,H=595,M=22,Z=6.4,RH=10.6;
-  const wcol=[34,40,176,34,34,40,38,38,48,38,50,42,36,38,38]; // soma ≈ 726 (+ margens)
+  const C=rRelCols(mes3),W=842,H=595,M=22,Z=5.8,RH=10.4;
+  const wcol=[30,32,100,28,28,34,32,32,42,32,44,36,30,40,40,30,32,30,34,36,40,64]; // soma ≈ 726 (+ margens)
   const tw=wcol.reduce((a,b)=>a+b,0),sc=(W-2*M)/tw,cw=wcol.map(w=>w*sc);
   const pages=[];let cur=null;
   const T=(x,y,s,z,b,al,w)=>{s=plat(s);let xx=x;if(al==="r")xx=x+w-pw(s,z,b);else if(al==="c")xx=x+(w-pw(s,z,b))/2;return`BT /F${b?2:1} ${z} Tf ${xx.toFixed(2)} ${y.toFixed(2)} Td (${pesc(s)}) Tj ET\n`};
@@ -1000,7 +1011,7 @@ function rRelPdf(D,tit,mes3,geradoEm){
         if(t!==""){if(c.f==="t")t=pfit(t,Z,w-3,tot);cur.s+=T(x+(alin(c)==="l"?1.5:0),y+3,t,Z,!!tot,alin(c),w-(alin(c)==="l"?0:2.5))}x+=w});
       cur.y=y;k++};
     d.rows.forEach(r=>linha(r));
-    linha(null,{ent:d.tot.ent,sai:d.tot.sai,tot12:d.tot.tot12,val12:d.tot.val12,saldo:d.tot.saldo,valor:d.tot.valor,qvenc:d.tot.qvenc});
+    linha(null,{vsug:d.tot.vsug,bruto:d.tot.bruto,dev:d.tot.dev,ent:d.tot.ent,sai:d.tot.sai,tot12:d.tot.tot12,val12:d.tot.val12,saldo:d.tot.saldo,valor:d.tot.valor,qvenc:d.tot.qvenc});
     if(!d.rows.length)cur.s+=T(M,cur.y-14,"Sem movimentação ou saldo neste almoxarifado no mês de referência.",8,false);
   });
   const n=pages.length;pages.forEach((p,i)=>{p.s+=T(M,10,"Sistemas do Almoxarifado — FUMEC",6,false);p.s+=T(W-M-60,10,`Página ${i+1} de ${n}`,6,false,"r",60)});

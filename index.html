@@ -949,7 +949,7 @@ function rRelDados(est,mesIni){
   return{est,rows,ate,parcial:ate<fimMes,curto:cv.ini>de12,ini:cv.ini,tot:{vsug:S("vsug"),bruto:S("bruto"),dev:S("dev"),ent:S("ent"),sai:S("sai"),tot12:S("tot12"),val12:S("val12"),saldo:S("saldo"),valor:S("valor"),qvenc:S("qvenc")}}
 }
 const rRelCols=(mes3)=>[
- {k:"cod",t:"Código do Produto",p:"Código",w:9.5,f:"t"},{k:"fmt",t:"Código Formatado",p:"Cód. formatado",w:11,f:"t"},{k:"desc",t:"Descrição do Produto",p:"Descrição do produto",w:62,f:"t"},
+ {k:"cod",t:"Código do Produto",p:"Código",w:9.5,f:"t"},{k:"desc",t:"Descrição do Produto",p:"Descrição do produto",w:62,f:"t"},
  {k:"ent",t:`Quantidade Entradas (${mes3})`,p:`Entradas (${mes3})`,w:15,f:"i"},{k:"sai",t:`Quantidade Saídas (${mes3})`,p:`Saídas (${mes3})`,w:15,f:"i"},
  {k:"tot12",t:"Consumo Total no Período (12 meses)",p:"Consumo total 12 meses",w:15,f:"i"},{k:"med12",t:"Consumo Médio Últimos 12 meses",p:"Consumo médio 12 meses",w:13,f:"d"},{k:"med3",t:"Consumo Médio Últimos 3 meses",p:"Consumo médio 3 meses",w:13,f:"d"},
  {k:"val12",t:"Valor Total Consumido no Período (12 meses)",p:"Valor consumido 12 meses",w:17,f:"r"},{k:"saldo",t:"Saldo Estoque",p:"Saldo estoque",w:11,f:"i"},{k:"valor",t:"Valor Estoque",p:"Valor estoque",w:14,f:"r"},
@@ -994,7 +994,7 @@ const pesc=s=>plat(s).replace(/[\\()]/g,"\\$&");
 function pfit(s,z,w,b){s=plat(s);if(pw(s,z,b)<=w)return s;while(s.length>1&&pw(s+"…",z,b)>w)s=s.slice(0,-1);return s.replace(/\s+$/,"")+"..."}
 function rRelPdf(D,tit,mes3,geradoEm){
   const C=rRelCols(mes3),W=842,H=595,M=22,Z=5.8,RH=10.4;
-  const wcol=[30,32,100,28,28,34,32,32,42,32,44,36,30,40,40,30,32,30,34,36,40,64]; // soma ≈ 726 (+ margens)
+  const wcol=[30,140,28,28,34,32,32,42,32,44,36,30,40,40,30,32,30,34,36,40,64]; // soma ≈ 726 (+ margens)
   const tw=wcol.reduce((a,b)=>a+b,0),sc=(W-2*M)/tw,cw=wcol.map(w=>w*sc);
   const pages=[];let cur=null;
   const T=(x,y,s,z,b,al,w)=>{s=plat(s);let xx=x;if(al==="r")xx=x+w-pw(s,z,b);else if(al==="c")xx=x+(w-pw(s,z,b))/2;return`BT /F${b?2:1} ${z} Tf ${xx.toFixed(2)} ${y.toFixed(2)} Td (${pesc(s)}) Tj ET\n`};

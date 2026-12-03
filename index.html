@@ -1116,12 +1116,15 @@ async function rImportarReq(files){
     }
     toast("");$("#toast").style.display="none";
     const gs=Object.values(G);if(!gs.length)throw new Error("nenhuma linha com almoxarifado reconhecido (coluna NOME_ALMOX com “Central” ou “Ceprocamp”).");
-    const txt=gs.map(g=>`• ${RNOMEST[g.est]}: ${g.rows.length} linhas, de ${rBr(g.min)} a ${rBr(g.max)}`).join("\n");
-    if(!confirm(`Importar requisições?\n\n${txt}\n\nAs requisições já gravadas desses almoxarifados NESSAS datas serão substituídas.`))return;
+    const ex={};for(const q of (REL&&REL.req)||[]){const o=ex[q.est];if(!o)ex[q.est]={min:q.t,max:q.t,n:1};else{o.min=Math.min(o.min,q.t);o.max=Math.max(o.max,q.t);o.n++}}
+    let menor=false;
+    const txt=gs.map(g=>{const o=ex[g.est];let l=`• ${RNOMEST[g.est]}: ${g.rows.length} linhas, de ${rBr(g.min)} a ${rBr(g.max)}`;
+      if(o){const m=g.min>o.min||g.max<o.max;if(m)menor=true;l+=`\n   Já carregado: ${o.n} linhas, de ${rBr(o.min)} a ${rBr(o.max)}${m?"  ⚠ período MENOR que o já carregado":""}`}return l}).join("\n");
+    if(!confirm(`Importar requisições?\n\n${txt}\n\n${menor?"⚠ ATENÇÃO: o período da planilha é menor que o já carregado.\n":""}TODAS as requisições já gravadas desses almoxarifados serão APAGADAS e substituídas pela planilha.`))return;
     const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error("Sessão expirada. Entre novamente.");
     const resumo=[];
     for(const g of gs){toast(`Gravando requisições — ${RNOMEST[g.est]}…`,120000);
-      let r=await sb.from("consumo_req").delete().eq("estoque",g.est).gte("data",rIso(g.min)).lte("data",rIso(g.max));if(r.error)throw r.error;
+      let r=await sb.from("consumo_req").delete().eq("estoque",g.est);if(r.error)throw r.error;
       for(let i=0;i<g.rows.length;i+=500){r=await sb.from("consumo_req").insert(g.rows.slice(i,i+500));if(r.error)throw r.error}
       resumo.push(`${RNOMEST[g.est]}: ${g.rows.length} linhas, ${rBr(g.min)} a ${rBr(g.max)}`)}
     logAlt("importacao_req",resumo.join(" | "));

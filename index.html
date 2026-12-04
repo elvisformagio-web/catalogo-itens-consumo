@@ -1280,25 +1280,29 @@ async function rImportarVal(files){
   if(!admin)return;
   try{
     for(const f of files){
-      const rows=await lerPlanilha(f);if(rows.length<2)throw new Error(`${f.name}: planilha vazia.`);
+      const rows=await lerPlanilha(f);if(rows.length<1)throw new Error(`${f.name}: planilha sem cabeçalho.`);
       const h=rows.shift().map(norm),c=a=>h.findIndex(x=>a.includes(x));
       const iC=c(["codreduzido","codigo","codproduto","cod"]),iP=c(["descrproduto","produto"]),iV=c(["validade","vencimento","dtvalidade","dtvencimento","datavalidade","datavencimento"]),iL=c(["numlote","lote","nlote"]),iQ=c(["qttotal","qtd","quantidade","qtlote","saldo","qtatual"]),iA=c(["nomealmox","almoxarifado"]),iF=c(["nomefornecedor","fornecedor"]);
       if(iV<0||(iC<0&&iP<0))throw new Error(`${f.name}: a planilha precisa das colunas COD_REDUZIDO (ou CODIGO) e DT_VALIDADE.`);
-      let est=iA<0?stockOf(f.name):null;
-      if(iA<0&&!est)est=confirm(`A planilha “${f.name}” não tem a coluna NOME_ALMOX.\n\nOK = Almoxarifado Central\nCancelar = Almoxarifado Ceprocamp`)?"central":"ceprocamp";
+      const semDados=rows.length===0; // só cabeçalho: zera a lista de validades do almoxarifado
+      let est=(iA<0||semDados)?stockOf(f.name):null;
+      if((iA<0||semDados)&&!est)est=confirm(`A planilha “${f.name}” não informa o almoxarifado${semDados?" (só tem o cabeçalho)":" (sem a coluna NOME_ALMOX)"}.\n\nOK = Almoxarifado Central\nCancelar = Almoxarifado Ceprocamp`)?"central":"ceprocamp";
       const por={};let ign=0;
       for(const r of rows){const e=(iA>=0?stockOf(r[iA]):null)||est,t=rData(r[iV]);let cod=iC>=0?String(r[iC]).trim():"";if(!cod&&iP>=0)cod=rProd(r[iP]).cod;
         if(!e||!cod||t==null){ign++;continue}
         (por[e]=por[e]||[]).push({estoque:e,codigo:cod.replace(/\.0+$/,""),descricao:iP>=0?(iC>=0?fx(r[iP]):rProd(r[iP]).desc):"",lote:iL>=0?fx(r[iL]):"",fornecedor:iF>=0?fx(r[iF]):"",validade:rIso(t),qtd:iQ>=0&&String(r[iQ]).trim()!==""?rNumP(r[iQ]):null})}
+      if(semDados)por[est]=[];
+      else if(!Object.keys(por).length)throw new Error(`${f.name}: nenhuma linha com código e data de validade válidos.`);
       for(const [e,L] of Object.entries(por)){
-        if(!confirm(`Importar ${L.length} lote(s)/validade(s) para o ${RNOMEST[e]}?\n\nAs validades já cadastradas desse almoxarifado serão substituídas.${ign?`\n(${ign} linha(s) ignorada(s) por falta de código ou data)`:""}`))continue;
+        if(semDados){if(!confirm(`A planilha “${f.name}” está em branco (só o cabeçalho).\n\nIsso vai APAGAR todas as validades já cadastradas do ${RNOMEST[e]} e deixar a lista de itens a vencer vazia.\n\nConfirma?`))continue}
+        else if(!confirm(`Importar ${L.length} lote(s)/validade(s) para o ${RNOMEST[e]}?\n\nAs validades já cadastradas desse almoxarifado serão substituídas.${ign?`\n(${ign} linha(s) ignorada(s) por falta de código ou data)`:""}`))continue;
         toast("Gravando validades…",60000);
         let r=await sb.from("consumo_validade").delete().eq("estoque",e);if(r.error)throw r.error;
         for(let i=0;i<L.length;i+=500){const lote=L.slice(i,i+500);r=await sb.from("consumo_validade").insert(lote);if(r.error&&/fornecedor/i.test(r.error.message||"")){r=await sb.from("consumo_validade").insert(lote.map(({fornecedor,...x})=>x))}if(r.error)throw r.error}
-        logAlt("importacao_validades",`${RNOMEST[e]}: ${L.length} lote(s) — ${f.name}`);
+        logAlt("importacao_validades",semDados?`${RNOMEST[e]}: lista de validades zerada (planilha em branco) — ${f.name}`:`${RNOMEST[e]}: ${L.length} lote(s) — ${f.name}`);
       }
     }
-    await rCarregar();rRender();toast("Validades importadas.",8000);
+    await rCarregar();rRender();toast("Validades importadas (listas em branco zeram as validades do almoxarifado).",8000);
   }catch(e){const m=String(e.message||e.code||e);toast("Erro nas validades: "+m+(/relation|does not exist|consumo_/.test(m)?" — execute a seção 18 do SQL.":""),15000)}
 }
 

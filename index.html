@@ -460,14 +460,16 @@ function rAgrupar(saldos,movs,uni){
   }
   grupos.sort((a,b)=>b.cods.length-a.cods.length||a.desc.localeCompare(b.desc,"pt-BR"));
   // sugestões: itens parecidos (não unidos automaticamente) — o usuário decide
-  const bk=new Map();for(const o of reps){if(sep.has(o.cod)||!o.words.length)continue;const k=o.un2+"|"+o.nums.join(",");if(!bk.has(k))bk.set(k,[]);bk.get(k).push(o)}
+  const uCls=u=>/^(un|und|unid|unidade|pc|pct|pacote|kit)$/.test(u)?"u":u; // pacote, unidade e kit podem ser o mesmo item recadastrado com outra embalagem
+  const bk=new Map();for(const o of reps){if(sep.has(o.cod)||!o.words.length)continue;const k=uCls(o.un2);if(!bk.has(k))bk.set(k,[]);bk.get(k).push(o)}
   const sug=[];
   for(const L of bk.values()){if(L.length<2||L.length>1500)continue;
     for(let i=0;i<L.length;i++){const A=L[i],SA=new Set(A.words);
       for(let j=i+1;j<L.length;j++){const B=L[j];let inter=0;for(const w of B.words)if(SA.has(w))inter++;
-        if(inter<2)continue;const un=A.words.length+B.words.length-inter,sim=inter/un;if(sim<0.6)continue;
+        if(inter<2)continue;const un=A.words.length+B.words.length-inter,sim=inter/un;if(sim<0.5)continue;
+        {const na=new Set(A.nums),nb=new Set(B.nums),sa=A.nums.every(n=>nb.has(n)),sb2=B.nums.every(n=>na.has(n));if(!sa&&!sb2)continue} // números (medidas, volumes) de um têm de estar no outro
         const SB=new Set(B.words),da=A.words.filter(w=>!SB.has(w)),db=B.words.filter(w=>!SA.has(w));
-        if([...da,...db].every(w=>RU_COR.has(w)||RU_TAM.has(w)))continue; // só muda cor/tamanho: variações diferentes, não são o mesmo item
+        if(da.length+db.length>0&&[...da,...db].every(w=>RU_COR.has(w)||RU_TAM.has(w)))continue; // só muda cor/tamanho: variações diferentes, não são o mesmo item
         const [ve,no]=A.last>=B.last?[B,A]:[A,B];
         sug.push({a:ve.cod,b:no.cod,A:ve,B:no,sim,da:(A.last>=B.last?db:da),db:(A.last>=B.last?da:db)})}}}
   sug.sort((x,y)=>y.sim-x.sim);

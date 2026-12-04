@@ -36,6 +36,7 @@ button:hover{border-color:var(--pri)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .bar input[type=search]{flex:1;min-width:180px}
 input,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;width:100%}
+#rrelm select,#rrelm input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;width:100%;height:40px;box-sizing:border-box}#rrelm select{appearance:auto}#rrelm .mod>label{margin-top:10px}
 .bar input{width:auto}
 .tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
@@ -239,9 +240,9 @@ header #home,header #logbtn,header #pvbtn{background:transparent;color:#fff;bord
   <div class="sub">Gera a planilha/PDF com consumo médio de 12 e 3 meses, entradas e saídas do mês, saldo, valor, vencimentos em 6 meses e autonomia. As janelas de 12 e 3 meses terminam no último dia do mês escolhido (ou na última data importada).</div>
   <label class="sub" style="display:grid;gap:4px">Mês de referência<input type="month" id="rrelmes"></label>
   <label class="sub" style="display:grid;gap:4px">Almoxarifado<select id="rrelest"><option value="todos">Todos (uma aba/seção por almoxarifado)</option><option value="central">Almoxarifado Central</option><option value="ceprocamp">Almoxarifado Ceprocamp</option></select></label>
-  <label class="sub" style="display:grid;gap:4px">Consumo considerado<select id="rrelcons"><option value="fisico">Físico — como saiu de cada almoxarifado, líquido de estornos (recomendado para reposição)</option><option value="reatrib">Reatribuído — pedidos de unidades Ceprocamp ao Ceprocamp, demais ao Central</option></select></label>
+  <label class="sub" style="display:grid;gap:4px">Consumo considerado<select id="rrelcons"><option value="fisico">Físico — como saiu de cada almoxarifado (recomendado)</option><option value="reatrib">Reatribuído — regra Ceprocamp × Central</option></select></label>
   <div class="sub" style="margin:2px 0"><b>Sugestão de reposição</b> = consumo médio 12m × (cobertura + prazo de entrega) − saldo.</div>
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><label class="sub" style="display:grid;gap:4px">Prazo licitação → entrega (meses)<input type="number" id="rrelpz" min="0" step="0.5" value="3"></label><label class="sub" style="display:grid;gap:4px">Cobertura recorrentes (meses)<input type="number" id="rrelcr" min="0" step="1" value="6"></label><label class="sub" style="display:grid;gap:4px">Cobertura anuais/sazonais (meses)<input type="number" id="rrelca" min="0" step="1" value="12"></label></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:end;margin-top:10px"><label class="sub" style="display:grid;gap:4px">Prazo licitação → entrega (meses)<input type="number" id="rrelpz" min="0" step="0.5" value="3"></label><label class="sub" style="display:grid;gap:4px">Cobertura recorrentes (meses)<input type="number" id="rrelcr" min="0" step="1" value="6"></label><label class="sub" style="display:grid;gap:4px">Cobertura anuais/sazonais (meses)<input type="number" id="rrelca" min="0" step="1" value="12"></label></div>
   <div class="row"><button id="rrelx" class="pri">⬇ Excel (.xlsx)</button><button id="rrelp" class="pri">⬇ PDF</button><button id="rrelc">Fechar</button></div></div></div>
 <div class="ovl" id="rimpm"><div class="mod" style="max-width:640px;max-height:90vh;overflow:auto"><b>Importar movimentações</b>
   <div class="sub" style="margin-bottom:6px">Origem: relatório do SIM <b>06.04.99.02.03 Movimentação Detalhada - Período</b>.</div>

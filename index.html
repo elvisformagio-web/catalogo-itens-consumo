@@ -451,6 +451,15 @@ function rAgrupar(saldos,movs,uni){
      else if(qe>0){const k=kk(m,qe,m.vl_entrada||0);(en.get(k)||en.set(k,[]).get(k)).push(String(m.codigo))}}
    so.forEach((a,k)=>{const b=en.get(k);if(!b)return;const A=[...new Set(a)],B=[...new Set(b)];
      if(a.length===1&&b.length===1&&A[0]!==B[0]&&!sep.has(A[0])&&!sep.has(B[0])&&info.has(A[0])&&info.has(B[0]))join(A[0],B[0])})}
+  // vínculo por baixa de saldo: Saída de um código e Entrada (devolução/outra entrada, não compra) em outro código, no mesmo dia, mesma quantidade e valor exatos, com descrições parecidas = saldo transferido do cadastro antigo para o novo
+  {const so=new Map(),en=new Map(),kk=(m,q,v)=>m.estoque+"|"+m.data+"|"+(+q).toFixed(3)+"|"+(+v).toFixed(2);
+   for(const m of movs){const t=norm(m.detalhe||"");if(t.includes("transforma")||t.includes("transferen")||t.startsWith("estorno"))continue;const ty=rTipo(m.detalhe),qs=+m.qt_saida||0,qe=+m.qt_entrada||0;
+     if(ty==="saida"&&qs>0){const k=kk(m,qs,m.vl_saida||0);(so.get(k)||so.set(k,[]).get(k)).push(String(m.codigo))}
+     else if((ty==="devolucao"||ty==="outra_entrada")&&qe>0){const k=kk(m,qe,m.vl_entrada||0);(en.get(k)||en.set(k,[]).get(k)).push(String(m.codigo))}}
+   const par2=(A,B)=>{const a=info.get(A),b=info.get(B);if(!a||!b||!a.words.length||!b.words.length)return false;const SB=new Set(b.words);let i=0;for(const w of a.words)if(SB.has(w))i++;
+     const sa=a.nums.every(n=>b.nums.includes(n)),sb=b.nums.every(n=>a.nums.includes(n));return i>=2&&i/Math.min(a.words.length,b.words.length)>=0.5&&(sa||sb)};
+   so.forEach((a,k)=>{const b=en.get(k);if(!b)return;const A=[...new Set(a)],B=[...new Set(b)];
+     if(A.length===1&&B.length===1&&A[0]!==B[0]&&!sep.has(A[0])&&!sep.has(B[0])&&par2(A[0],B[0]))join(A[0],B[0])})}
   const comp=new Map();info.forEach((o,c)=>{const r=find(c);if(!comp.has(r))comp.set(r,[]);comp.get(r).push(o)});
   const canon=new Map(),grupos=[],reps=[];
   for(const L of comp.values()){
